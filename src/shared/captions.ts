@@ -1,0 +1,78 @@
+/** Turns transcribed words into caption entries on the timeline. */
+
+/** A transcribed word, timed in seconds of the source media. */
+export interface TimedWord {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** A caption, timed in seconds of the timeline. */
+export interface Caption {
+  text: string;
+  start: number;
+  end: number;
+}
+
+/** The part of the source media a clip plays, and where it sits on the timeline. */
+export interface ClipWindow {
+  sourceStart: number;
+  sourceEnd: number;
+  timelineStart: number;
+}
+
+export interface GroupingOptions {
+  /** Most words in one caption. */
+  maxWords: number;
+  /** A silence longer than this (seconds) starts a new caption. */
+  maxGap: number;
+}
+
+export const DEFAULT_GROUPING: GroupingOptions = { maxWords: 6, maxGap: 0.8 };
+
+const SENTENCE_END = /[.!?]["')\]]*$/;
+
+/**
+ * Keeps the words the clip plays, moves them to timeline time, and groups
+ * them into captions. A caption ends at a sentence end, a long silence, or
+ * the word limit.
+ */
+export function wordsToCaptions(
+  words: TimedWord[],
+  clip: ClipWindow,
+  options: GroupingOptions = DEFAULT_GROUPING,
+): Caption[] {
+  const offset = clip.timelineStart - clip.sourceStart;
+  const visible = words
+    .filter((word) => word.text.trim() !== "" && word.end > clip.sourceStart && word.start < clip.sourceEnd)
+    .map((word) => ({
+      text: word.text.trim(),
+      start: round(Math.max(word.start, clip.sourceStart) + offset),
+      end: round(Math.min(word.end, clip.sourceEnd) + offset),
+    }));
+
+  const captions: Caption[] = [];
+  let group: TimedWord[] = [];
+  const flush = () => {
+    if (group.length === 0) return;
+    captions.push({
+      text: group.map((word) => word.text).join(" "),
+      start: group[0]!.start,
+      end: group[group.length - 1]!.end,
+    });
+    group = [];
+  };
+
+  for (const word of visible) {
+    const previous = group[group.length - 1];
+    if (previous && (word.start - previous.end > options.maxGap || SENTENCE_END.test(previous.text))) flush();
+    group.push(word);
+    if (group.length >= options.maxWords) flush();
+  }
+  flush();
+  return captions;
+}
+
+function round(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
