@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --ignore './scenes/**' --ignore './data/**' --ignore './src/web/**' --ignore './src/remotion/**' src/server/main.ts",
-    "start": "NODE_ENV=production tsx src/server/main.ts",
+    "start": "tsx src/server/main.ts",
     "mcp": "tsx src/mcp/main.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
@@ -40,5 +40,8 @@
     "playwright": "^1.66.1",
     "typescript": "^7.1.2",
     "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }

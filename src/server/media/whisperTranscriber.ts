@@ -13,7 +13,7 @@ import {
   transcribe,
   type WhisperModel,
 } from "@remotion/install-whisper-cpp";
-import type { TimedWord } from "../../shared/captions";
+import { mergeTokensIntoWords, type TimedWord } from "../../shared/captions";
 import type { Transcriber } from "../services";
 
 const run = promisify(execFile);
@@ -70,11 +70,12 @@ export class WhisperTranscriber implements Transcriber {
         printOutput: false,
         onProgress: (progress) => onProgress?.(0.3 + progress * 0.7, "Transcribing"),
       });
-      return toCaptions({ whisperCppOutput: output }).captions.map((caption) => ({
-        text: caption.text.trim(),
+      const tokens = toCaptions({ whisperCppOutput: output }).captions.map((caption) => ({
+        text: caption.text,
         start: caption.startMs / 1000,
         end: caption.endMs / 1000,
       }));
+      return mergeTokensIntoWords(tokens);
     } finally {
       await rm(wavPath, { force: true });
     }

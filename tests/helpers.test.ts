@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { colorMatrix, applyColorMatrix } from "../src/shared/colorMatrix";
-import { wordsToCaptions } from "../src/shared/captions";
+import { mergeTokensIntoWords, wordsToCaptions } from "../src/shared/captions";
 import { NEUTRAL_COLOR } from "../src/shared/project";
 import { ClaudeStreamParser } from "../src/server/agents/claudeStream";
 
@@ -80,6 +80,36 @@ describe("wordsToCaptions", () => {
   it("cuts words that cross the clip edges to the clip", () => {
     const captions = wordsToCaptions([{ text: "edge", start: 19.5, end: 20.5 }], clip, { maxWords: 6, maxGap: 1 });
     expect(captions).toEqual([{ text: "edge", start: 14.5, end: 15 }]);
+  });
+});
+
+describe("mergeTokensIntoWords", () => {
+  it("joins sub-word tokens and punctuation onto the word before; a leading space starts a new word", () => {
+    const tokens = [
+      { text: " scales", start: 1, end: 1.3 },
+      { text: " workload", start: 1.3, end: 1.6 },
+      { text: "s", start: 1.6, end: 1.7 },
+      { text: ",", start: 1.7, end: 1.7 },
+      { text: " it", start: 2, end: 2.1 },
+      { text: " rest", start: 2.1, end: 2.3 },
+      { text: "arts", start: 2.3, end: 2.5 },
+      { text: ".", start: 2.5, end: 2.55 },
+    ];
+    expect(mergeTokensIntoWords(tokens)).toEqual([
+      { text: "scales", start: 1, end: 1.3 },
+      { text: "workloads,", start: 1.3, end: 1.7 },
+      { text: "it", start: 2, end: 2.1 },
+      { text: "restarts.", start: 2.1, end: 2.55 },
+    ]);
+  });
+
+  it("drops empty tokens and whisper markers like [_BEG_]", () => {
+    const tokens = [
+      { text: "[_BEG_]", start: 0, end: 0 },
+      { text: " Hello", start: 0, end: 0.5 },
+      { text: " ", start: 0.5, end: 0.5 },
+    ];
+    expect(mergeTokensIntoWords(tokens)).toEqual([{ text: "Hello", start: 0, end: 0.5 }]);
   });
 });
 

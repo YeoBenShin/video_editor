@@ -1,11 +1,9 @@
 /**
  * Starts the editor: API, live updates, the in-app agent, and the web UI
- * (Vite with hot reload in development, built files in production).
+ * served by Vite, which hot-reloads scene files when they change.
  */
-import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import express from "express";
 import { ClaudeCliProvider } from "./agents/claudeCliProvider";
 import { editorMcpLaunch } from "./agents/mcpLaunch";
 import { createEditorServer } from "./app";
@@ -20,7 +18,6 @@ const host = process.env.HOST ?? "127.0.0.1";
 const editorUrl = `http://${host}:${port}`;
 const dataDir = resolve(process.env.DATA_DIR ?? resolve(root, "data"));
 const scenesDir = resolve(root, "scenes");
-const production = process.env.NODE_ENV === "production";
 
 const server = await createEditorServer({
   dataDir,
@@ -47,13 +44,6 @@ const server = await createEditorServer({
     }),
   ],
   setupFrontend: async (app, httpServer) => {
-    if (production) {
-      const webDir = resolve(root, "dist/web");
-      if (!existsSync(webDir)) throw new Error("No built web UI. Run `npm run build` first.");
-      app.use(express.static(webDir));
-      app.get("/{*path}", (_req, res) => res.sendFile(resolve(webDir, "index.html")));
-      return;
-    }
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       configFile: resolve(root, "vite.config.ts"),

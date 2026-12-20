@@ -76,3 +76,26 @@ export function wordsToCaptions(
 function round(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
+
+/** Whisper control markers such as [_BEG_] or [_TT_50]. */
+const WHISPER_MARKER = /^\[_[A-Z]+_?\d*\]$/;
+
+/**
+ * Joins Whisper tokens into words. A token that starts with a space starts a
+ * new word; any other token (a word part or punctuation) is added to the word
+ * before it.
+ */
+export function mergeTokensIntoWords(tokens: TimedWord[]): TimedWord[] {
+  const words: TimedWord[] = [];
+  for (const token of tokens) {
+    if (token.text.trim() === "" || WHISPER_MARKER.test(token.text.trim())) continue;
+    const previous = words[words.length - 1];
+    if (previous && !/^\s/.test(token.text)) {
+      previous.text += token.text;
+      previous.end = Math.max(previous.end, token.end);
+    } else {
+      words.push({ text: token.text.trim(), start: token.start, end: token.end });
+    }
+  }
+  return words;
+}
