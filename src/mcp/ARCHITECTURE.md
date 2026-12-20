@@ -1,0 +1,13 @@
+# src/mcp
+
+## How it works
+
+- `main.ts`: stdio entry. `EDITOR_URL` selects the editor, `EDITOR_ACTOR` labels the changes.
+- `server.ts`: MCP `Server` with list/call handlers. A tool error becomes `isError: true` with the server's message.
+- `tools.ts`: the tool list. There is one tool per operation in `OperationSchema` (JSON schema made with `z.toJSONSchema`, without the `type` key), plus `get_project`, `apply_operations`, undo/redo, `auto_captions`, scene tools, `preview_frame` (PNG image) and `export_video`. Edit tools answer with the new version and the ids of new clips.
+- `editorApi.ts`: small HTTP client for the editor server.
+
+## Decisions
+
+- **Low-level `Server`, not `McpServer.registerTool`.** The tool schemas already exist as JSON schema made from zod 4. The low-level API takes them directly.
+- **`add_media` is not a tool.** Media comes in through upload, with ffprobe on the server.

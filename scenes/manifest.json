@@ -1,0 +1,25 @@
+[
+  {
+    "id": "lower-third",
+    "name": "Lower third",
+    "description": "Name and role bar sliding in at the bottom left, over the video.",
+    "defaultDuration": 4,
+    "defaultProps": {
+      "name": "Jane Doe",
+      "role": "Platform Engineer",
+      "accent": "#4f9cff"
+    }
+  },
+  {
+    "id": "title-card",
+    "name": "Title card",
+    "description": "Full-screen title with a subtitle that animates in and fades out.",
+    "defaultDuration": 3,
+    "defaultProps": {
+      "title": "Title",
+      "subtitle": "",
+      "background": "#111111",
+      "color": "#ffffff"
+    }
+  }
+]
