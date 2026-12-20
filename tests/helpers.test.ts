@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { colorMatrix, applyColorMatrix } from "../src/shared/colorMatrix";
 import { wordsToCaptions } from "../src/shared/captions";
 import { NEUTRAL_COLOR } from "../src/shared/project";
+import { ClaudeStreamParser } from "../src/server/agents/claudeStream";
 
 const grey = [0.5, 0.5, 0.5] as const;
 const red = [1, 0, 0] as const;
@@ -79,5 +80,63 @@ describe("wordsToCaptions", () => {
   it("cuts words that cross the clip edges to the clip", () => {
     const captions = wordsToCaptions([{ text: "edge", start: 19.5, end: 20.5 }], clip, { maxWords: 6, maxGap: 1 });
     expect(captions).toEqual([{ text: "edge", start: 14.5, end: 15 }]);
+  });
+});
+
+describe("ClaudeStreamParser", () => {
+  it("turns stream-json lines into text, tool call, tool result and done events", () => {
+    const parser = new ClaudeStreamParser();
+    const lines = [
+      { type: "system", subtype: "init", session_id: "s1" },
+      {
+        type: "assistant",
+        message: {
+          content: [
+            { type: "text", text: "Moving the intro." },
+            { type: "tool_use", id: "t1", name: "mcp__video-editor__move_clip", input: { clipId: "a", timelineStart: 0 } },
+          ],
+        },
+      },
+      {
+        type: "user",
+        message: {
+          content: [{ type: "tool_result", tool_use_id: "t1", is_error: false, content: [{ type: "text", text: "Done." }] }],
+        },
+      },
+      { type: "rate_limit_event" },
+      { type: "result", subtype: "success", is_error: false, session_id: "s1", result: "Moved." },
+    ];
+    const events = lines.flatMap((line) => parser.parseLine(JSON.stringify(line)));
+    expect(events).toEqual([
+      { kind: "text", text: "Moving the intro." },
+      { kind: "tool_call", id: "t1", name: "move_clip", input: { clipId: "a", timelineStart: 0 } },
+      { kind: "tool_result", id: "t1", isError: false, text: "Done." },
+      { kind: "done", sessionId: "s1" },
+    ]);
+  });
+
+  it("reports an error result and ignores lines that are not JSON", () => {
+    const parser = new ClaudeStreamParser();
+    expect(parser.parseLine("warning: something")).toEqual([]);
+    expect(
+      parser.parseLine(JSON.stringify({ type: "result", is_error: true, session_id: "s2", result: "Usage limit reached" })),
+    ).toEqual([{ kind: "done", sessionId: "s2", error: "Usage limit reached" }]);
+  });
+
+  it("warns when the editor tools did not connect", () => {
+    const parser = new ClaudeStreamParser();
+    const line = { type: "system", subtype: "init", mcp_servers: [{ name: "video-editor", status: "failed" }] };
+    expect(parser.parseLine(JSON.stringify(line))).toEqual([
+      { kind: "text", text: 'Warning: the editor tools ("video-editor") did not connect (failed). The agent can not edit.' },
+    ]);
+  });
+
+  it("gives a plain string tool result as text", () => {
+    const parser = new ClaudeStreamParser();
+    const line = {
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "t9", is_error: true, content: "No clip" }] },
+    };
+    expect(parser.parseLine(JSON.stringify(line))).toEqual([{ kind: "tool_result", id: "t9", isError: true, text: "No clip" }]);
   });
 });

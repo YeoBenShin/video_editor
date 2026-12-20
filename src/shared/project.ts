@@ -184,3 +184,8 @@ export function findClip(project: Project, clipId: string): { track: Track; clip
   }
   return undefined;
 }
+
+/** Project length in frames, at least 1 so an empty project still renders. */
+export function projectDurationInFrames(project: Project): number {
+  return Math.max(1, Math.ceil(projectDuration(project) * project.fps));
+}

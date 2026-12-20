@@ -80,8 +80,7 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
   app.post("/api/project/operations", async (req, res) => {
     const { operations, baseVersion } = req.body ?? {};
     if (!Array.isArray(operations)) throw new OperationError('Body needs "operations": an array of operations.');
-    await checkScenesExist(operations, scenes);
-    res.json(await store.apply(operations, actorOf(req), { baseVersion }));
+    res.json(await store.apply(await resolveSceneClips(operations, scenes), actorOf(req), { baseVersion }));
   });
   app.post("/api/project/undo", async (req, res) => {
     res.json(await store.undo(actorOf(req)));
@@ -247,17 +246,25 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
   };
 }
 
-/** Refuses scene clips for scenes that are not in the library. */
-async function checkScenesExist(operations: unknown[], scenes: SceneLibrary): Promise<void> {
-  const wanted = operations
-    .filter((op): op is { type: string; sceneId: unknown } => (op as { type?: unknown })?.type === "add_scene_clip")
-    .map((op) => String(op.sceneId));
-  if (wanted.length === 0) return;
-  const known = new Set((await scenes.list()).map((scene) => scene.id));
-  const missing = wanted.find((id) => !known.has(id));
-  if (missing) {
-    throw new OperationError(`No scene "${missing}". Scenes: ${[...known].join(", ") || "none"}. Make it with save_scene.`);
-  }
+/**
+ * Checks that scene clips name scenes in the library, and fills in each
+ * scene's default duration and props where the operation leaves them out.
+ */
+async function resolveSceneClips(operations: unknown[], scenes: SceneLibrary): Promise<unknown[]> {
+  const isSceneClip = (op: unknown): op is { type: string; sceneId: unknown; duration?: unknown; props?: unknown } =>
+    (op as { type?: unknown })?.type === "add_scene_clip";
+  if (!operations.some(isSceneClip)) return operations;
+  const known = await scenes.list();
+  return operations.map((op) => {
+    if (!isSceneClip(op)) return op;
+    const scene = known.find((candidate) => candidate.id === op.sceneId);
+    if (!scene) {
+      const ids = known.map((candidate) => candidate.id).join(", ") || "none";
+      throw new OperationError(`No scene "${String(op.sceneId)}". Scenes: ${ids}. Make it with save_scene.`);
+    }
+    const props = typeof op.props === "object" && op.props !== null ? op.props : {};
+    return { ...op, duration: op.duration ?? scene.defaultDuration, props: { ...scene.defaultProps, ...props } };
+  });
 }
 
 /** Who made the request: the "actor" in the body or the x-actor header, else "human". */

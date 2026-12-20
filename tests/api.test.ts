@@ -199,6 +199,17 @@ export default function BigTitle({ title }: { title: string }) {
     live.close();
   });
 
+  it("fills a scene clip's duration and props from the scene defaults", async () => {
+    const { url } = await startServer();
+    await postJson(`${url}/api/scenes`, titleScene);
+    const result = await postJson(`${url}/api/project/operations`, {
+      operations: [{ type: "add_scene_clip", sceneId: "big-title", props: { extra: 1 }, id: "s1" }],
+    });
+    expect(result.status).toBe(200);
+    const clip = result.body.tracks.flatMap((t: { clips: unknown[] }) => t.clips)[0];
+    expect(clip).toMatchObject({ duration: 3, props: { title: "Hello", extra: 1 } });
+  });
+
   it("refuses scene code that does not compile and keeps no file", async () => {
     const { url, root } = await startServer();
     const result = await postJson(`${url}/api/scenes`, { ...titleScene, id: "broken", code: "export default function (" });

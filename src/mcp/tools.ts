@@ -36,7 +36,8 @@ const OPERATION_DESCRIPTIONS: Record<OperationType, string> = {
   add_audio_clip: "Put part of a media file's audio on an audio track (e.g. music or voice-over).",
   add_text_clip: "Add a caption or title text for a time range of the timeline.",
   add_scene_clip:
-    "Put a Remotion scene (see list_scenes / save_scene) on the scene track. props override the scene's defaultProps.",
+    "Put a Remotion scene (see list_scenes / save_scene) on the scene track. props override the scene's " +
+    "defaultProps; duration defaults to the scene's defaultDuration.",
   move_clip: "Move a clip to a new timeline start time, and optionally to another track of the same type.",
   trim_clip:
     "Trim a clip. For video/audio clips set sourceStart and/or sourceEnd (seconds in the media), or duration to " +

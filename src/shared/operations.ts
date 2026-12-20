@@ -75,7 +75,7 @@ export const OperationSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("add_scene_clip"),
     sceneId: z.string(),
-    duration: z.number().positive(),
+    duration: z.number().positive().optional(),
     timelineStart: seconds.optional(),
     props: z.record(z.string(), z.unknown()).optional(),
     trackId: z.string().optional(),
@@ -229,6 +229,7 @@ function applyOne(project: Project, op: Operation, options: ApplyOptions): void 
     }
     case "add_scene_clip": {
       const track = resolveTrack(project, "scene", op.trackId);
+      if (op.duration === undefined) throw new OperationError(`Give "duration" for scene clip "${op.sceneId}".`);
       const clip: Clip = {
         id: uniqueClipId(project, op.id, options),
         kind: "scene",
