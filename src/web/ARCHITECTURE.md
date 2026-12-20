@@ -32,7 +32,7 @@
 - **Live preview of sliders**:
   - `previewOverrides.ts` (pure): override values per clip, group (`color` / `transform`) and key. `withPreviewOverrides(project, overrides)` merges them into a copy of the project. `settleOverrides` removes a committed override once the project holds its value (or the clip is gone).
   - `usePreviewOverrides.ts`: the override state. `preview()` sets a value on each slider change; `commit()` marks it committed and sends the operation; on failure it removes the override. App renders `Preview` with the merged project; the inspector reads the real project.
-  - `PropertiesPanel` `Slider`: each change calls `onPreview`; pointer up, key up or blur calls `onCommit` once with the last value. Colour and Transform sections (video, text and scene clips) use this path and have a Reset button.
+  - `PropertiesPanel` `Slider`: each change calls `onPreview`; pointer up, key up or blur calls `onCommit` once with the last value. Pointer up also blurs the slider. Colour and Transform sections (video, text and scene clips) use this path and have a Reset button.
 - `components/`: `Timeline` (move, trim, drop with pointer events and HTML drag and drop; zoom and snapping come from App), `Preview` (Remotion Player), `PropertiesPanel` (shown in the inspector), `Toolbar`, `icons` (inline SVG).
 
 ## Decisions
@@ -41,6 +41,7 @@
 
 - **No optimistic updates.** On localhost the server answers in milliseconds. Waiting for the pushed state keeps one source of truth. During a drag only a local ghost moves, and one operation goes out on release.
 - **Sliders preview locally and send on release.** The preview must follow the slider during the drag, but one adjustment must be one undo step and one version, not dozens. So the drag only changes a local override that the preview merges in; release sends one operation. Arrow keys on a focused slider also commit (on key up).
+- **Pointer release blurs the slider.** Chrome keeps focus on a range input after a mouse drag, and a focused input takes Cmd+Z, so undo did nothing. Keyboard users keep focus, so arrow keys still adjust the slider.
 - **An override stays until the pushed project holds the committed value.** Clearing it on release or on the HTTP answer showed the old grade for a moment, because the WebSocket push can arrive later.
 - **Overrides are a pure merge over the project, not a second project.** The agent can change the project during a drag; the preview shows the agent's change plus the dragged value.
 

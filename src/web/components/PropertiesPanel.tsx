@@ -394,7 +394,10 @@ function Slider({
           setLocal(next);
           onPreview?.(next);
         }}
-        onPointerUp={commit}
+        onPointerUp={(event) => {
+          commit();
+          event.currentTarget.blur();
+        }}
         onKeyUp={commit}
         onBlur={commit}
       />
