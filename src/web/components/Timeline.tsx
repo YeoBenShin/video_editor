@@ -23,6 +23,10 @@ interface TimelineProps {
   onSeek: (seconds: number) => void;
   agentTouchedClipIds: Set<string>;
   edit: EditFn;
+  pixelsPerSecond: number;
+  onZoom: (pixelsPerSecond: number) => void;
+  /** When false, drags do not snap. */
+  snapEnabled: boolean;
 }
 
 type DragMode = "move" | "trim-start" | "trim-end";
@@ -42,12 +46,13 @@ interface DragState {
 
 const LABEL_WIDTH = 190;
 const SNAP_PIXELS = 8;
+export const MIN_PIXELS_PER_SECOND = 10;
+export const MAX_PIXELS_PER_SECOND = 300;
 export const MEDIA_DRAG_TYPE = "application/x-editor-media";
 export const SCENE_DRAG_TYPE = "application/x-editor-scene";
 
 export function Timeline(props: TimelineProps) {
-  const { project, currentTime, onSeek } = props;
-  const [pixelsPerSecond, setPixelsPerSecond] = useState(60);
+  const { project, currentTime, onSeek, pixelsPerSecond, onZoom } = props;
   const [drag, setDrag] = useState<DragState | null>(null);
   const totalSeconds = Math.max(projectDuration(project) + 10, 30);
   const width = totalSeconds * pixelsPerSecond;
@@ -60,13 +65,13 @@ export function Timeline(props: TimelineProps) {
           Zoom
           <input
             type="range"
-            min={10}
-            max={300}
+            min={MIN_PIXELS_PER_SECOND}
+            max={MAX_PIXELS_PER_SECOND}
             value={pixelsPerSecond}
-            onChange={(event) => setPixelsPerSecond(Number(event.target.value))}
+            onChange={(event) => onZoom(Number(event.target.value))}
           />
         </label>
-        <span className="hint">Drag to move · drag edges to trim · S split · Delete remove · Space play</span>
+        <span className="hint">Drag to move · drag edges to trim</span>
       </div>
       <div className="timeline-scroll">
         <div className="timeline-content" style={{ width: width + LABEL_WIDTH }}>
@@ -77,7 +82,6 @@ export function Timeline(props: TimelineProps) {
               track={track}
               {...props}
               width={width}
-              pixelsPerSecond={pixelsPerSecond}
               drag={drag}
               setDrag={setDrag}
             />
@@ -132,7 +136,6 @@ function Ruler({
 interface TrackRowProps extends TimelineProps {
   track: Track;
   width: number;
-  pixelsPerSecond: number;
   drag: DragState | null;
   setDrag: (drag: DragState | null) => void;
 }
@@ -243,7 +246,8 @@ function TimelineClip(props: TrackRowProps & { clip: Clip }) {
     if (!current) return;
     const delta = (event.clientX - current.pointerStartX) / pixelsPerSecond;
     const next = { ...current };
-    const snap = (time: number) => snapTime(time, project, clip.id, props.currentTime, SNAP_PIXELS / pixelsPerSecond);
+    const snap = (time: number) =>
+      props.snapEnabled ? snapTime(time, project, clip.id, props.currentTime, SNAP_PIXELS / pixelsPerSecond) : time;
     if (current.mode === "move") {
       const snappedStart = snap(current.originalStart + delta);
       const snappedEnd = snap(current.originalStart + delta + current.originalDuration) - current.originalDuration;

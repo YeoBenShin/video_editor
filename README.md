@@ -53,12 +53,32 @@ On first use some parts download what they need:
 
 ## Keyboard
 
+Defaults below. `Cmd` is `Ctrl` outside macOS. Change them in **Keyboard Shortcuts** (keyboard icon at the bottom of the left rail, or `Cmd+/`). Changes are kept in the browser (localStorage).
+
 | Key | Action |
 | --- | --- |
 | Space | Play / pause |
+| Left / Right | Step back / forward one frame |
+| Shift+Left / Shift+Right | Step back / forward one second |
+| Home / End | Go to start / end |
+| Up / Down | Previous / next edit point (clip start or end) |
 | S | Split the selected clip at the playhead |
-| Delete | Delete the selected clip |
-| Cmd/Ctrl+Z, Cmd/Ctrl+Shift+Z | Undo, redo |
+| Delete, Backspace | Delete the selected clip |
+| Cmd+Z / Cmd+Shift+Z | Undo / redo |
+| Escape | Deselect |
+| N | Snapping on / off |
+| = / - | Timeline zoom in / out |
+| Cmd+B | Show / hide the side panel |
+| Cmd+Alt+B | Show / hide the inspector |
+| Cmd+J | Show / hide the timeline |
+| Alt+1 / Alt+2 / Alt+3 | Side panel: Media / Scenes / AI Assistant |
+| Cmd+/ | Keyboard shortcuts |
+
+Keys without `Cmd` do nothing while you type in a text field. Undo and redo in a text field undo the text.
+
+## Layout
+
+The left rail picks the side panel section: Media, Scenes, AI Assistant. Click the active icon to close the side panel. The toolbar buttons at the top right show and hide the side panel, timeline and inspector. Drag the lines between panels to resize them. The layout is kept in the browser.
 
 ## Moving parts
 
@@ -66,7 +86,7 @@ On first use some parts download what they need:
 - `src/server`: HTTP + WebSocket server. Holds the versioned project, saves it, pushes each change to the browser, runs Whisper, Remotion renders and the in-app agent.
 - `src/mcp`: MCP server. Gives an agent the editing tools.
 - `src/remotion`: the Remotion composition that draws the project. The preview and the export both use it.
-- `src/web`: the browser editor (preview, timeline, media bin, properties, chat).
+- `src/web`: the browser editor (activity rail, side panel with media, scenes and chat; preview; inspector; timeline; keyboard shortcuts).
 - `scenes`: Remotion scene files, written by you or the agent.
 
 ## Test

@@ -1,7 +1,24 @@
-/** Top bar: undo/redo, split/delete, export, version and who made the last change. */
+/**
+ * Top bar: edit actions on the left; job progress, version and last change in
+ * the middle; snapping and panel toggles on the right.
+ */
 import { api } from "../api";
 import type { EditFn } from "../App";
+import type { Bindings } from "../keybindings";
+import type { LayoutState, PanelId } from "../layout";
+import { withShortcut } from "../useKeybindings";
 import type { EditorState } from "../useEditor";
+import {
+  BottomPanelIcon,
+  DeleteIcon,
+  ExportIcon,
+  InspectorIcon,
+  MagnetIcon,
+  RedoIcon,
+  SidebarIcon,
+  SplitIcon,
+  UndoIcon,
+} from "./icons";
 
 interface ToolbarProps {
   editor: EditorState;
@@ -9,9 +26,16 @@ interface ToolbarProps {
   currentTime: number;
   edit: EditFn;
   onError: (error: unknown) => void;
+  bindings: Bindings;
+  layout: LayoutState;
+  onTogglePanel: (panel: PanelId) => void;
+  snapEnabled: boolean;
+  onToggleSnap: () => void;
 }
 
-export function Toolbar({ editor, selectedClipId, currentTime, edit, onError }: ToolbarProps) {
+export function Toolbar(props: ToolbarProps) {
+  const { editor, selectedClipId, currentTime, edit, onError, bindings, layout, onTogglePanel, snapEnabled, onToggleSnap } =
+    props;
   const { project, lastChange, jobs, connected } = editor;
   const runningJobs = jobs.filter((job) => job.status === "running");
   const lastExport = [...jobs].reverse().find((job) => job.kind === "export");
@@ -19,27 +43,43 @@ export function Toolbar({ editor, selectedClipId, currentTime, edit, onError }: 
   return (
     <div className="toolbar">
       <strong className="brand">AI Video Editor</strong>
-      <button onClick={() => api.undo().catch(onError)} title="Undo (Cmd+Z)">
-        Undo
-      </button>
-      <button onClick={() => api.redo().catch(onError)} title="Redo (Cmd+Shift+Z)">
-        Redo
-      </button>
-      <button
-        disabled={!selectedClipId}
-        onClick={() => edit([{ type: "split_clip", clipId: selectedClipId, at: Math.round(currentTime * 100) / 100 }])}
-        title="Split at playhead (S)"
-      >
-        Split
-      </button>
-      <button
-        disabled={!selectedClipId}
-        onClick={() => edit([{ type: "delete_clip", clipId: selectedClipId }])}
-        title="Delete (Delete key)"
-      >
-        Delete
-      </button>
-      <button onClick={() => api.startExport().catch(onError)}>Export MP4</button>
+      <div className="tool-group">
+        <button className="icon-button" aria-label="Undo" title={withShortcut("Undo", bindings, "edit.undo")} onClick={() => api.undo().catch(onError)}>
+          <UndoIcon />
+        </button>
+        <button className="icon-button" aria-label="Redo" title={withShortcut("Redo", bindings, "edit.redo")} onClick={() => api.redo().catch(onError)}>
+          <RedoIcon />
+        </button>
+        <span className="tool-divider" />
+        <button
+          className="icon-button"
+          aria-label="Split"
+          disabled={!selectedClipId}
+          onClick={() => edit([{ type: "split_clip", clipId: selectedClipId, at: Math.round(currentTime * 100) / 100 }])}
+          title={withShortcut("Split at playhead", bindings, "clip.split")}
+        >
+          <SplitIcon />
+        </button>
+        <button
+          className="icon-button"
+          aria-label="Delete"
+          disabled={!selectedClipId}
+          onClick={() => edit([{ type: "delete_clip", clipId: selectedClipId }])}
+          title={withShortcut("Delete clip", bindings, "clip.delete")}
+        >
+          <DeleteIcon />
+        </button>
+        <span className="tool-divider" />
+        <button
+          className={snapEnabled ? "icon-button toggle-on" : "icon-button"}
+          aria-label="Snapping"
+          aria-pressed={snapEnabled}
+          onClick={onToggleSnap}
+          title={withShortcut(snapEnabled ? "Snapping on" : "Snapping off", bindings, "timeline.toggleSnap")}
+        >
+          <MagnetIcon />
+        </button>
+      </div>
       <span className="spacer" />
       {runningJobs.map((job) => (
         <span key={job.id} className="job">
@@ -66,6 +106,38 @@ export function Toolbar({ editor, selectedClipId, currentTime, edit, onError }: 
         )}
       </span>
       <span className={connected ? "status online" : "status offline"} title={connected ? "Live" : "Reconnecting"} />
+      <div className="tool-group">
+        <button
+          className={layout.sidebar.open ? "icon-button toggle-on" : "icon-button"}
+          aria-label="Toggle side panel"
+          aria-pressed={layout.sidebar.open}
+          title={withShortcut("Toggle side panel", bindings, "view.toggleSidebar")}
+          onClick={() => onTogglePanel("sidebar")}
+        >
+          <SidebarIcon filled={layout.sidebar.open} />
+        </button>
+        <button
+          className={layout.timeline.open ? "icon-button toggle-on" : "icon-button"}
+          aria-label="Toggle timeline"
+          aria-pressed={layout.timeline.open}
+          title={withShortcut("Toggle timeline", bindings, "view.toggleTimeline")}
+          onClick={() => onTogglePanel("timeline")}
+        >
+          <BottomPanelIcon filled={layout.timeline.open} />
+        </button>
+        <button
+          className={layout.inspector.open ? "icon-button toggle-on" : "icon-button"}
+          aria-label="Toggle inspector"
+          aria-pressed={layout.inspector.open}
+          title={withShortcut("Toggle inspector", bindings, "view.toggleInspector")}
+          onClick={() => onTogglePanel("inspector")}
+        >
+          <InspectorIcon filled={layout.inspector.open} />
+        </button>
+      </div>
+      <button className="primary" onClick={() => api.startExport().catch(onError)}>
+        <ExportIcon /> Export
+      </button>
     </div>
   );
 }
