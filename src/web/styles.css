@@ -451,11 +451,13 @@ body.resizing-y * {
 }
 
 .field.slider {
-  grid-template-columns: 110px 1fr 44px;
+  grid-template-columns: 96px minmax(0, 1fr) 48px;
 }
 
 .field input[type="range"] {
   padding: 0;
+  min-width: 0;
+  width: 100%;
 }
 
 .field output {
@@ -798,6 +800,18 @@ fieldset textarea {
   background: #ff4d4d;
   pointer-events: none;
   z-index: 5;
+}
+
+.snap-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  margin-left: -0.5px;
+  background: var(--accent);
+  box-shadow: 0 0 4px var(--accent);
+  pointer-events: none;
+  z-index: 6;
 }
 
 .toast {

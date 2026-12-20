@@ -80,6 +80,11 @@ Keys without `Cmd` do nothing while you type in a text field. Undo and redo in a
 
 The left rail picks the side panel section: Media, Scenes, AI Assistant. Click the active icon to close the side panel. The toolbar buttons at the top right show and hide the side panel, timeline and inspector. Drag the lines between panels to resize them. The layout is kept in the browser.
 
+## Editing
+
+- **Snapping**: a clip you move or trim, or drop from the media or scene list, snaps to time 0, the playhead and the start and end of other clips when it is within 8 px. A blue line shows the snap point. Toggle with the magnet button or `N`.
+- **Inspector**: colour sliders and Transform sliders (position, scale, opacity) change the preview while you drag. Release sends one edit (one undo step). Each section has a Reset button.
+
 ## Moving parts
 
 - `src/shared`: project schema and edit operations. Both you and the agent change the project only through these.

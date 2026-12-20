@@ -23,6 +23,7 @@ import { adjacentEditPoint, editPoints } from "./editPoints";
 import { useEditor } from "./useEditor";
 import { useKeybindings, useShortcutDispatch, withShortcut } from "./useKeybindings";
 import { useLayout } from "./useLayout";
+import { usePreviewOverrides } from "./usePreviewOverrides";
 
 export type EditFn = (operations: unknown[]) => Promise<boolean>;
 
@@ -58,6 +59,8 @@ export function App() {
     },
     [report],
   );
+
+  const { shownProject, control: previewControl } = usePreviewOverrides(project, edit);
 
   const seek = useCallback(
     (seconds: number) => {
@@ -125,7 +128,7 @@ export function App() {
 
   useShortcutDispatch(bindings, handlers, !shortcutsOpen);
 
-  if (!project) return <div className="loading">Connecting to the editor server…</div>;
+  if (!project || !shownProject) return <div className="loading">Connecting to the editor server…</div>;
 
   const { sidebar, inspector, timeline } = layout;
 
@@ -176,7 +179,7 @@ export function App() {
         )}
         <div className="main-column">
           <div className="main-row">
-            <Preview project={project} playerRef={playerRef} onTimeChange={setCurrentTime} />
+            <Preview project={shownProject} playerRef={playerRef} onTimeChange={setCurrentTime} />
             {inspector.open && (
               <>
                 <Splitter
@@ -203,6 +206,7 @@ export function App() {
                     scenes={editor.scenes}
                     selectedClipId={selectedClipId}
                     edit={edit}
+                    previewControl={previewControl}
                     onError={report}
                   />
                 </aside>

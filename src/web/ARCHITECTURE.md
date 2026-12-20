@@ -26,14 +26,31 @@
   - `useKeybindings.ts`: overrides saved to localStorage `videoEditor.keybindings`; `useShortcutDispatch` is the window `keydown` handler: chord, command, text field check, then `handlers[id]()`. A pointerdown outside text fields blurs the focused text field.
   - `components/KeyboardShortcuts`: the dialog. It listens to `keydown` in the capture phase while open; App turns the dispatcher off while it is open.
 - `editPoints.ts` (pure): time 0 and every clip start and end, and the next or previous one from a time.
-- `components/`: `Timeline` (move, trim, drop and snap with pointer events; zoom and snapping come from App), `Preview` (Remotion Player), `PropertiesPanel` (shown in the inspector), `Toolbar`, `icons` (inline SVG).
+- **Snapping**:
+  - `snapping.ts` (pure): `snapTargets` (0, playhead, start and end of every other clip) and `snapClip` (candidate start, duration and mode `move` / `trim-start` / `trim-end`, targets, tolerance in seconds, limits). It returns the snapped start and duration and the target it snapped to, or null. In `move` mode the start snap and the end snap compete by their real distance. Snapped values are the exact target time; unsnapped values are rounded to 0.01 s, then clamped to the limits.
+  - `components/Timeline`: clip drags (pointer events) and bin drops (`dragover` / `drop`) both call `snapClip` with a tolerance of 8 px at the current zoom. The drop uses the media duration or the scene's default duration. The bin reports the dragged item with `setBinDragItem` on `dragstart`, because `dragover` can not read the drag data. A `.snap-line` spans the tracks at the snapped time while a drag or a bin drag is over the timeline. With snapping off the target list is empty.
+- **Live preview of sliders**:
+  - `previewOverrides.ts` (pure): override values per clip, group (`color` / `transform`) and key. `withPreviewOverrides(project, overrides)` merges them into a copy of the project. `settleOverrides` removes a committed override once the project holds its value (or the clip is gone).
+  - `usePreviewOverrides.ts`: the override state. `preview()` sets a value on each slider change; `commit()` marks it committed and sends the operation; on failure it removes the override. App renders `Preview` with the merged project; the inspector reads the real project.
+  - `PropertiesPanel` `Slider`: each change calls `onPreview`; pointer up, key up or blur calls `onCommit` once with the last value. Colour and Transform sections (video, text and scene clips) use this path and have a Reset button.
+- `components/`: `Timeline` (move, trim, drop with pointer events and HTML drag and drop; zoom and snapping come from App), `Preview` (Remotion Player), `PropertiesPanel` (shown in the inspector), `Toolbar`, `icons` (inline SVG).
 
 ## Decisions
 
 ### Editing
 
 - **No optimistic updates.** On localhost the server answers in milliseconds. Waiting for the pushed state keeps one source of truth. During a drag only a local ghost moves, and one operation goes out on release.
-- **Sliders send on release.** One undo step and one version per adjustment, not dozens.
+- **Sliders preview locally and send on release.** The preview must follow the slider during the drag, but one adjustment must be one undo step and one version, not dozens. So the drag only changes a local override that the preview merges in; release sends one operation. Arrow keys on a focused slider also commit (on key up).
+- **An override stays until the pushed project holds the committed value.** Clearing it on release or on the HTTP answer showed the old grade for a moment, because the WebSocket push can arrive later.
+- **Overrides are a pure merge over the project, not a second project.** The agent can change the project during a drag; the preview shows the agent's change plus the dragged value.
+
+### Snapping
+
+- **One pure snap function for move, both trims and bin drops.** Before, drops never snapped and the move code compared the end snap against the raw start, so a start snap never won.
+- **Start snap and end snap compete by real distance.** The nearer one wins, as in CapCut.
+- **Snapped times are not rounded.** Media lengths such as 19.667 s are not multiples of 0.01 s; rounding the snapped start to 19.67 left a gap.
+- **A few pixels of overlap snap flush instead of failing.** The overlap is inside the tolerance, so the end snaps to the neighbour's start and the server accepts it.
+- **Snap targets come from all tracks.** A caption or scene lines up with a cut on the video track.
 - **A clip dragged to another track stays mounted (faded).** It keeps the pointer capture, so the drag does not stop when the ghost moves to the other row.
 
 ### Layout

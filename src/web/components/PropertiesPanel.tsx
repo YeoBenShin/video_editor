@@ -1,29 +1,36 @@
-/** Shows and edits the selected clip: timing, volume, colour, text style, scene props. */
-import { useEffect, useState } from "react";
+/** Shows and edits the selected clip: timing, volume, colour, transform, text style, scene props. */
+import { useEffect, useRef, useState } from "react";
 import { COLOR_PRESETS, type ColorPresetName } from "../../shared/colorPresets";
 import type { SceneMeta } from "../../shared/messages";
 import {
   clipDuration,
   findClip,
+  IDENTITY_TRANSFORM,
+  NEUTRAL_COLOR,
+  type ClipTransform,
   type ColorAdjustments,
   type Project,
   type SceneClip,
   type TextClip,
   type VideoClip,
   type AudioClip,
+  type VisualClip,
 } from "../../shared/project";
+import { isIdentityTransform } from "../../shared/transform";
 import { api } from "../api";
 import type { EditFn } from "../App";
+import type { PreviewControl } from "../usePreviewOverrides";
 
 interface PropertiesPanelProps {
   project: Project;
   scenes: SceneMeta[];
   selectedClipId: string | null;
   edit: EditFn;
+  previewControl: PreviewControl;
   onError: (error: unknown) => void;
 }
 
-export function PropertiesPanel({ project, scenes, selectedClipId, edit, onError }: PropertiesPanelProps) {
+export function PropertiesPanel({ project, scenes, selectedClipId, edit, previewControl, onError }: PropertiesPanelProps) {
   const found = selectedClipId ? findClip(project, selectedClipId) : undefined;
   if (!found) return <ProjectSettings project={project} edit={edit} />;
   const { clip } = found;
@@ -49,7 +56,8 @@ export function PropertiesPanel({ project, scenes, selectedClipId, edit, onError
       {(clip.kind === "video" || clip.kind === "audio") && (
         <MediaClipFields clip={clip} edit={edit} onError={onError} />
       )}
-      {clip.kind === "video" && <ColorFields clip={clip} edit={edit} />}
+      {clip.kind !== "audio" && <TransformFields clip={clip} project={project} edit={edit} previewControl={previewControl} />}
+      {clip.kind === "video" && <ColorFields clip={clip} edit={edit} previewControl={previewControl} />}
       {clip.kind === "text" && <TextFields clip={clip} edit={edit} />}
       {clip.kind === "scene" && <SceneFields clip={clip} scene={scenes.find((s) => s.id === clip.sceneId)} edit={edit} />}
       <button className="danger" onClick={() => edit([{ type: "delete_clip", clipId: clip.id }])}>
@@ -93,7 +101,7 @@ function MediaClipFields({ clip, edit, onError }: { clip: VideoClip | AudioClip;
         min={0}
         max={2}
         step={0.05}
-        onCommit={(volume) => edit([{ type: "set_volume", clipId: clip.id, volume }])}
+        onCommit={(volume) => volume !== clip.volume && void edit([{ type: "set_volume", clipId: clip.id, volume }])}
       />
       <button
         disabled={captioning}
@@ -123,7 +131,8 @@ const COLOR_SLIDERS: { key: keyof ColorAdjustments; label: string; min: number; 
   { key: "hue", label: "Hue", min: -180, max: 180, step: 1 },
 ];
 
-function ColorFields({ clip, edit }: { clip: VideoClip; edit: EditFn }) {
+function ColorFields({ clip, edit, previewControl }: { clip: VideoClip; edit: EditFn; previewControl: PreviewControl }) {
+  const neutral = (Object.keys(NEUTRAL_COLOR) as (keyof ColorAdjustments)[]).every((key) => clip.color[key] === NEUTRAL_COLOR[key]);
   return (
     <fieldset>
       <legend>Colour</legend>
@@ -139,9 +148,66 @@ function ColorFields({ clip, edit }: { clip: VideoClip; edit: EditFn }) {
           key={key}
           {...range}
           value={clip.color[key]}
-          onCommit={(value) => edit([{ type: "set_color", clipId: clip.id, color: { [key]: value } }])}
+          onPreview={(value) => previewControl.preview(clip.id, "color", key, value)}
+          onCommit={(value) =>
+            previewControl.commit(
+              clip.id,
+              "color",
+              key,
+              value === clip.color[key] ? [] : [{ type: "set_color", clipId: clip.id, color: { [key]: value } }],
+            )
+          }
         />
       ))}
+      <button disabled={neutral} onClick={() => edit([{ type: "set_color", clipId: clip.id, color: NEUTRAL_COLOR }])}>
+        Reset colour
+      </button>
+    </fieldset>
+  );
+}
+
+function TransformFields({
+  clip,
+  project,
+  edit,
+  previewControl,
+}: {
+  clip: VisualClip;
+  project: Project;
+  edit: EditFn;
+  previewControl: PreviewControl;
+}) {
+  const sliders: { key: keyof ClipTransform; label: string; min: number; max: number; step: number }[] = [
+    { key: "x", label: "Position X", min: -project.width, max: project.width, step: 1 },
+    { key: "y", label: "Position Y", min: -project.height, max: project.height, step: 1 },
+    { key: "scale", label: "Scale", min: 0.05, max: 5, step: 0.01 },
+    { key: "opacity", label: "Opacity", min: 0, max: 1, step: 0.01 },
+  ];
+  return (
+    <fieldset>
+      <legend>Transform</legend>
+      {sliders.map(({ key, ...range }) => (
+        <Slider
+          key={key}
+          {...range}
+          value={clip.transform[key]}
+          onPreview={(value) => previewControl.preview(clip.id, "transform", key, value)}
+          onCommit={(value) =>
+            previewControl.commit(
+              clip.id,
+              "transform",
+              key,
+              value === clip.transform[key] ? [] : [{ type: "set_transform", clipId: clip.id, transform: { [key]: value } }],
+            )
+          }
+        />
+      ))}
+      <button
+        disabled={isIdentityTransform(clip.transform)}
+        onClick={() => edit([{ type: "set_transform", clipId: clip.id, transform: IDENTITY_TRANSFORM }])}
+      >
+        Reset transform
+      </button>
     </fieldset>
   );
 }
@@ -282,13 +348,17 @@ function NumberInput({
   );
 }
 
-/** A slider that shows its value while dragging and sends it once on release. */
+/**
+ * A slider. Each change goes to `onPreview`; the value goes to `onCommit` once
+ * on pointer release or key release.
+ */
 function Slider({
   label,
   value,
   min,
   max,
   step,
+  onPreview,
   onCommit,
 }: {
   label: string;
@@ -296,11 +366,18 @@ function Slider({
   min: number;
   max: number;
   step: number;
+  onPreview?: (value: number) => void;
   onCommit: (value: number) => void;
 }) {
   const [local, setLocal] = useState(value);
+  const pending = useRef<number | null>(null);
   useEffect(() => setLocal(value), [value]);
-  const commit = () => local !== value && onCommit(local);
+  const commit = () => {
+    if (pending.current === null) return;
+    const next = pending.current;
+    pending.current = null;
+    onCommit(next);
+  };
   return (
     <label className="field slider">
       <span>{label}</span>
@@ -311,9 +388,15 @@ function Slider({
         max={max}
         step={step}
         value={local}
-        onChange={(event) => setLocal(Number(event.target.value))}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          pending.current = next;
+          setLocal(next);
+          onPreview?.(next);
+        }}
         onPointerUp={commit}
         onKeyUp={commit}
+        onBlur={commit}
       />
       <output>{round(local)}</output>
     </label>

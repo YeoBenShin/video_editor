@@ -7,7 +7,7 @@ import type { SceneMeta } from "../../shared/messages";
 import type { MediaAsset, Project } from "../../shared/project";
 import { api } from "../api";
 import type { EditFn } from "../App";
-import { formatTime, MEDIA_DRAG_TYPE, SCENE_DRAG_TYPE } from "./Timeline";
+import { formatTime, MEDIA_DRAG_TYPE, SCENE_DRAG_TYPE, setBinDragItem } from "./Timeline";
 
 interface MediaSectionProps {
   project: Project;
@@ -74,7 +74,11 @@ export function MediaSection({ project, edit, onError }: MediaSectionProps) {
             <li
               key={media.id}
               draggable
-              onDragStart={(event) => event.dataTransfer.setData(MEDIA_DRAG_TYPE, media.id)}
+              onDragStart={(event) => {
+                event.dataTransfer.setData(MEDIA_DRAG_TYPE, media.id);
+                setBinDragItem({ kind: "media", id: media.id });
+              }}
+              onDragEnd={() => setBinDragItem(null)}
               title="Drag onto a track, or press +"
             >
               <span className="item-name">{media.fileName}</span>
@@ -112,7 +116,11 @@ export function ScenesSection({ scenes, currentTime, edit }: ScenesSectionProps)
             <li
               key={scene.id}
               draggable
-              onDragStart={(event) => event.dataTransfer.setData(SCENE_DRAG_TYPE, scene.id)}
+              onDragStart={(event) => {
+                event.dataTransfer.setData(SCENE_DRAG_TYPE, scene.id);
+                setBinDragItem({ kind: "scene", id: scene.id });
+              }}
+              onDragEnd={() => setBinDragItem(null)}
               title={scene.description}
             >
               <span className="item-name">{scene.name}</span>
