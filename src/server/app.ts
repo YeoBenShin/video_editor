@@ -80,6 +80,7 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
   app.post("/api/project/operations", async (req, res) => {
     const { operations, baseVersion } = req.body ?? {};
     if (!Array.isArray(operations)) throw new OperationError('Body needs "operations": an array of operations.');
+    await checkScenesExist(operations, scenes);
     res.json(await store.apply(operations, actorOf(req), { baseVersion }));
   });
   app.post("/api/project/undo", async (req, res) => {
@@ -244,6 +245,19 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
     },
   };
+}
+
+/** Refuses scene clips for scenes that are not in the library. */
+async function checkScenesExist(operations: unknown[], scenes: SceneLibrary): Promise<void> {
+  const wanted = operations
+    .filter((op): op is { type: string; sceneId: unknown } => (op as { type?: unknown })?.type === "add_scene_clip")
+    .map((op) => String(op.sceneId));
+  if (wanted.length === 0) return;
+  const known = new Set((await scenes.list()).map((scene) => scene.id));
+  const missing = wanted.find((id) => !known.has(id));
+  if (missing) {
+    throw new OperationError(`No scene "${missing}". Scenes: ${[...known].join(", ") || "none"}. Make it with save_scene.`);
+  }
 }
 
 /** Who made the request: the "actor" in the body or the x-actor header, else "human". */

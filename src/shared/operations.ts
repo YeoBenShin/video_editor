@@ -167,7 +167,10 @@ export function applyOperations(
     }
     applyOne(draft, parsed.data, options);
   });
-  for (const track of draft.tracks) track.clips.sort((a, b) => a.timelineStart - b.timelineStart);
+  for (const track of draft.tracks) {
+    track.clips.sort((a, b) => a.timelineStart - b.timelineStart);
+    checkNoOverlaps(track);
+  }
   draft.version = project.version + 1;
   return ProjectSchema.parse(draft);
 }
@@ -331,7 +334,7 @@ function addMediaClip(
 }
 
 function trimClip(project: Project, op: Extract<Operation, { type: "trim_clip" }>): void {
-  const { track, clip } = requireClip(project, op.clipId);
+  const { clip } = requireClip(project, op.clipId);
   if (clip.kind === "video" || clip.kind === "audio") {
     const media = requireMedia(project, clip.mediaId);
     const sourceStart = op.sourceStart ?? clip.sourceStart;
@@ -346,7 +349,6 @@ function trimClip(project: Project, op: Extract<Operation, { type: "trim_clip" }
     if (op.duration === undefined) throw new OperationError(`Give "duration" to trim ${clip.kind} clip "${clip.id}".`);
     clip.duration = op.duration;
   }
-  checkNoOverlap(track, clip);
 }
 
 function splitClip(project: Project, op: Extract<Operation, { type: "split_clip" }>, options: ApplyOptions): void {
@@ -396,16 +398,17 @@ function insertClip(track: Track, clip: Clip): void {
   if (CLIP_KIND_FOR_TRACK[track.type] !== clip.kind) {
     throw new OperationError(`Track "${track.id}" holds ${track.type} clips, not ${clip.kind} clips.`);
   }
-  checkNoOverlap(track, clip);
   track.clips.push(clip);
 }
 
-function checkNoOverlap(track: Track, clip: Clip): void {
-  const start = clip.timelineStart;
-  const end = clipEnd(clip);
-  for (const other of track.clips) {
-    if (other.id === clip.id) continue;
-    if (start < clipEnd(other) - EPSILON && other.timelineStart < end - EPSILON) {
+/** Checks a track whose clips are sorted by start time. Overlaps are checked once per batch, on the final state. */
+function checkNoOverlaps(track: Track): void {
+  for (let index = 1; index < track.clips.length; index++) {
+    const other = track.clips[index - 1]!;
+    const clip = track.clips[index]!;
+    const start = clip.timelineStart;
+    const end = clipEnd(clip);
+    if (start < clipEnd(other) - EPSILON) {
       throw new OperationError(
         `Clip "${clip.id}" (${round(start)}s to ${round(end)}s) would overlap clip "${other.id}" ` +
           `(${round(other.timelineStart)}s to ${round(clipEnd(other))}s) on track "${track.id}". ` +
