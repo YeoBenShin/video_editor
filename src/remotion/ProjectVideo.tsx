@@ -4,7 +4,8 @@
  */
 import { Component, type ComponentType, type ReactNode } from "react";
 import { AbsoluteFill, Audio, OffthreadVideo, Sequence } from "remotion";
-import { colorMatrix, isNeutral } from "../shared/colorMatrix";
+import { colorFilterId, colorMatrix, isNeutral } from "../shared/colorMatrix";
+import { transformStyle } from "../shared/transform";
 import {
   clipDuration,
   type AudioClip,
@@ -41,14 +42,16 @@ export const ProjectVideo: React.FC<ProjectVideoProps> = ({ project, mediaBaseUr
         <AbsoluteFill key={track.id}>
           {track.clips.map((clip) => (
             <ClipSequence key={clip.id} clip={clip} fps={project.fps}>
-              <ClipView
-                clip={clip}
-                track={track}
-                media={project.media}
-                mediaBaseUrl={mediaBaseUrl}
-                scenes={scenes}
-                fps={project.fps}
-              />
+              <ClipTransformLayer clip={clip}>
+                <ClipView
+                  clip={clip}
+                  track={track}
+                  media={project.media}
+                  mediaBaseUrl={mediaBaseUrl}
+                  scenes={scenes}
+                  fps={project.fps}
+                />
+              </ClipTransformLayer>
             </ClipSequence>
           ))}
         </AbsoluteFill>
@@ -65,6 +68,12 @@ const ClipSequence: React.FC<{ clip: Clip; fps: number; children: ReactNode }> =
       {children}
     </Sequence>
   );
+};
+
+/** Full-frame layer that moves, scales and fades a visual clip. Audio clips pass through. */
+const ClipTransformLayer: React.FC<{ clip: Clip; children: ReactNode }> = ({ clip, children }) => {
+  if (clip.kind === "audio") return <>{children}</>;
+  return <AbsoluteFill style={transformStyle(clip.transform)}>{children}</AbsoluteFill>;
 };
 
 interface ClipViewProps {
@@ -107,14 +116,15 @@ interface MediaClipViewProps<C> {
 
 const VideoClipView: React.FC<MediaClipViewProps<VideoClip>> = ({ clip, muted, src, fps }) => {
   if (!src) return <Placeholder text={`Missing media ${clip.mediaId}`} />;
-  const filterId = `color-${clip.id}`;
   const graded = !isNeutral(clip.color);
+  const matrix = colorMatrix(clip.color);
+  const filterId = colorFilterId(clip.id, matrix);
   return (
     <AbsoluteFill>
       {graded && (
         <svg width="0" height="0" style={{ position: "absolute" }}>
           <filter id={filterId} colorInterpolationFilters="sRGB">
-            <feColorMatrix type="matrix" values={colorMatrix(clip.color).join(" ")} />
+            <feColorMatrix type="matrix" values={matrix.join(" ")} />
           </filter>
         </svg>
       )}

@@ -52,6 +52,12 @@ const OPERATION_DESCRIPTIONS: Record<OperationType, string> = {
     "Adjust the colour of a video clip. Only the given values change. brightness/contrast/saturation are " +
     "multipliers (1 = no change), exposure is in stops, temperature is -100 (cool) to 100 (warm), hue in degrees.",
   apply_color_preset: `Replace a video clip's colour with a named look. Presets: ${Object.keys(COLOR_PRESETS).join(", ")}. "none" resets.`,
+  set_transform:
+    "Position, scale or fade a video, text or scene clip in the frame. Only the given values change. x and y are " +
+    "offsets in composition pixels from the centre (0 = centred, +x right, +y down), scale is a size multiplier " +
+    "(1 = full size, 0.05 to 5), opacity is 0 (invisible) to 1. Use it to make a scene a smaller overlay, a " +
+    "picture-in-picture video (e.g. scale 0.3, x 600, y 300 on a second video track), or a see-through overlay. " +
+    "Audio clips have no transform.",
   set_volume: "Set the volume of a video or audio clip (1 = original, 0 = silent, up to 2).",
   set_scene_props: "Change the props of a scene clip. Props are merged unless replace is true.",
   set_track: "Rename, mute or hide a track.",
@@ -174,7 +180,10 @@ const generalTools: ToolDefinition[] = [
       "Create or replace a Remotion scene: a TSX file whose default export is a React component that renders one " +
       "frame of the scene. It gets its props from the scene clip. Use hooks from 'remotion' (useCurrentFrame, " +
       "useVideoConfig, interpolate, spring, AbsoluteFill, Img, Sequence). Frame 0 is the start of the clip. Only import " +
-      "'react' and 'remotion'. The preview reloads the scene at once; clips that use it update.",
+      "'react' and 'remotion'. The preview reloads the scene at once; clips that use it update. Scenes are overlays " +
+      "drawn on top of the video: leave the background transparent (no full-frame background colour) so the video " +
+      "shows through, unless the user asks for a full-screen card. Make text readable over video with a text shadow " +
+      "or a small backing box. To place, shrink or fade a scene, use set_transform on its clip.",
     inputSchema: {
       type: "object",
       properties: {
@@ -229,7 +238,9 @@ export const SERVER_INSTRUCTIONS =
   "Every change you make shows in their editor at once, and theirs show in get_project. " +
   "All times are in seconds. Tracks hold one kind of clip (video, audio, text, scene), and clips on one track must " +
   "not overlap. Read the project with get_project before you edit. Use apply_operations for edits that belong " +
-  "together. Use preview_frame to check how a result looks.";
+  "together. Use preview_frame to check how a result looks. Scenes and text draw on top of the video: write " +
+  "scenes with a transparent background unless the user asks for a full-screen card, and use set_transform to " +
+  "position, scale or fade a clip.";
 
 function text(value: string): ToolContent {
   return { type: "text", text: value };

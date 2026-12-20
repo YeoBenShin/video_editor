@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { applyOperations, OperationError } from "../src/shared/operations";
-import { createEmptyProject, findClip, type MediaAsset, type Project } from "../src/shared/project";
+import {
+  createEmptyProject,
+  findClip,
+  IDENTITY_TRANSFORM,
+  ProjectSchema,
+  type MediaAsset,
+  type Project,
+} from "../src/shared/project";
 
 const demoMedia: MediaAsset = {
   id: "media_demo",
@@ -179,6 +186,74 @@ describe("colour", () => {
       { type: "add_text_clip", text: "Hi", timelineStart: 0, duration: 2, id: "t" },
     ]);
     expect(() => apply(project, [{ type: "set_color", clipId: "t", color: { hue: 10 } }])).toThrow(/video/);
+  });
+});
+
+describe("transform", () => {
+  it("gives new video, text and scene clips the identity transform", () => {
+    const project = apply(projectWithMedia(), [
+      { type: "add_video_clip", mediaId: "media_demo", sourceStart: 0, sourceEnd: 10, id: "v" },
+      { type: "add_text_clip", text: "Hi", timelineStart: 0, duration: 2, id: "t" },
+      { type: "add_scene_clip", sceneId: "title-card", duration: 3, id: "s" },
+    ]);
+    for (const id of ["v", "t", "s"]) expect(clipOf(project, id)).toMatchObject({ transform: IDENTITY_TRANSFORM });
+  });
+
+  it("loads clips saved without a transform with the identity transform", () => {
+    const project = apply(projectWithMedia(), [
+      { type: "add_video_clip", mediaId: "media_demo", sourceStart: 0, sourceEnd: 10, id: "v" },
+      { type: "add_scene_clip", sceneId: "title-card", duration: 3, id: "s" },
+    ]);
+    const old = JSON.parse(JSON.stringify(project));
+    for (const track of old.tracks) for (const clip of track.clips) delete clip.transform;
+    const loaded = ProjectSchema.parse(old);
+    expect(clipOf(loaded, "v")).toMatchObject({ transform: IDENTITY_TRANSFORM });
+    expect(clipOf(loaded, "s")).toMatchObject({ transform: IDENTITY_TRANSFORM });
+  });
+
+  it("merges a partial transform into the clip", () => {
+    let project = apply(projectWithMedia(), [
+      { type: "add_scene_clip", sceneId: "title-card", duration: 3, id: "s" },
+    ]);
+    project = apply(project, [{ type: "set_transform", clipId: "s", transform: { scale: 0.4, x: 500 } }]);
+    project = apply(project, [{ type: "set_transform", clipId: "s", transform: { opacity: 0.8, y: -200 } }]);
+    expect(clipOf(project, "s")).toMatchObject({ transform: { x: 500, y: -200, scale: 0.4, opacity: 0.8 } });
+  });
+
+  it("merges into a clip saved without a transform", () => {
+    const project = apply(projectWithMedia(), [{ type: "add_text_clip", text: "Hi", timelineStart: 0, duration: 2, id: "t" }]);
+    const old = JSON.parse(JSON.stringify(project));
+    for (const track of old.tracks) for (const clip of track.clips) delete clip.transform;
+    const next = apply(old, [{ type: "set_transform", clipId: "t", transform: { opacity: 0.5 } }]);
+    expect(clipOf(next, "t")).toMatchObject({ transform: { ...IDENTITY_TRANSFORM, opacity: 0.5 } });
+  });
+
+  it("refuses a transform on an audio clip", () => {
+    const project = apply(projectWithMedia(), [
+      { type: "add_audio_clip", mediaId: "media_demo", sourceStart: 0, sourceEnd: 10, id: "a" },
+    ]);
+    expect(() => apply(project, [{ type: "set_transform", clipId: "a", transform: { scale: 2 } }])).toThrow(
+      /audio clip/,
+    );
+  });
+
+  it("refuses values out of range", () => {
+    const project = apply(projectWithMedia(), [{ type: "add_text_clip", text: "Hi", timelineStart: 0, duration: 2, id: "t" }]);
+    expect(() => apply(project, [{ type: "set_transform", clipId: "t", transform: { opacity: 1.5 } }])).toThrow(
+      OperationError,
+    );
+    expect(() => apply(project, [{ type: "set_transform", clipId: "t", transform: { scale: 0 } }])).toThrow(
+      OperationError,
+    );
+  });
+
+  it("keeps the transform on both halves of a split clip", () => {
+    let project = apply(projectWithMedia(), [
+      { type: "add_video_clip", mediaId: "media_demo", sourceStart: 0, sourceEnd: 10, id: "v" },
+      { type: "set_transform", clipId: "v", transform: { scale: 0.5 } },
+    ]);
+    project = apply(project, [{ type: "split_clip", clipId: "v", at: 4, newClipId: "v2" }]);
+    expect(clipOf(project, "v2")).toMatchObject({ transform: { scale: 0.5 } });
   });
 });
 

@@ -64,6 +64,7 @@ describe("MCP tools", () => {
       "auto_captions",
       "set_color",
       "apply_color_preset",
+      "set_transform",
       "save_scene",
       "add_scene_clip",
       "preview_frame",

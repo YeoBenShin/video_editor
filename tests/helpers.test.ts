@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { colorMatrix, applyColorMatrix } from "../src/shared/colorMatrix";
+import { colorFilterId, colorMatrix, applyColorMatrix } from "../src/shared/colorMatrix";
 import { mergeTokensIntoWords, wordsToCaptions } from "../src/shared/captions";
-import { NEUTRAL_COLOR } from "../src/shared/project";
+import { IDENTITY_TRANSFORM, NEUTRAL_COLOR } from "../src/shared/project";
+import { isIdentityTransform, transformStyle } from "../src/shared/transform";
 import { ClaudeStreamParser } from "../src/server/agents/claudeStream";
 
 const grey = [0.5, 0.5, 0.5] as const;
@@ -49,6 +50,16 @@ describe("colorMatrix", () => {
 
   it("gives 20 numbers for an SVG feColorMatrix", () => {
     expect(colorMatrix(NEUTRAL_COLOR)).toHaveLength(20);
+  });
+});
+
+describe("colorFilterId", () => {
+  it("changes when the grade changes and stays the same when it does not", () => {
+    const dark = colorMatrix({ ...NEUTRAL_COLOR, brightness: 0.3 });
+    const bright = colorMatrix({ ...NEUTRAL_COLOR, brightness: 1.9 });
+    expect(colorFilterId("clip_1", dark)).not.toBe(colorFilterId("clip_1", bright));
+    expect(colorFilterId("clip_1", dark)).toBe(colorFilterId("clip_1", [...dark]));
+    expect(colorFilterId("clip_1", dark)).not.toBe(colorFilterId("clip_2", dark));
   });
 });
 
@@ -181,5 +192,22 @@ describe("ClaudeStreamParser", () => {
       message: { content: [{ type: "tool_result", tool_use_id: "t9", is_error: true, content: "No clip" }] },
     };
     expect(parser.parseLine(JSON.stringify(line))).toEqual([{ kind: "tool_result", id: "t9", isError: true, text: "No clip" }]);
+  });
+});
+
+describe("transformStyle", () => {
+  it("gives no style for the identity transform", () => {
+    expect(isIdentityTransform(IDENTITY_TRANSFORM)).toBe(true);
+    expect(transformStyle(IDENTITY_TRANSFORM)).toEqual({});
+  });
+
+  it("translates in composition pixels from the centre, then scales about the centre", () => {
+    const style = transformStyle({ ...IDENTITY_TRANSFORM, x: 480, y: -270, scale: 0.4 });
+    expect(style).toEqual({ transform: "translate(480px, -270px) scale(0.4)", transformOrigin: "50% 50%" });
+    expect(isIdentityTransform({ ...IDENTITY_TRANSFORM, x: 480 })).toBe(false);
+  });
+
+  it("sets opacity only when it is not 1", () => {
+    expect(transformStyle({ ...IDENTITY_TRANSFORM, opacity: 0.25 })).toEqual({ opacity: 0.25 });
   });
 });

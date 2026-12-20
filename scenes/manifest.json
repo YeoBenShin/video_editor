@@ -13,12 +13,12 @@
   {
     "id": "title-card",
     "name": "Title card",
-    "description": "Full-screen title with a subtitle that animates in and fades out.",
+    "description": "Centred title with a subtitle that animates in and fades out, over the video. Set background to a colour for a full-screen card.",
     "defaultDuration": 3,
     "defaultProps": {
       "title": "Title",
       "subtitle": "",
-      "background": "#111111",
+      "background": "transparent",
       "color": "#ffffff"
     }
   }

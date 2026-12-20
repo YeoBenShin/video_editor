@@ -53,6 +53,17 @@ describe("ProjectStore", () => {
     expect(captionTexts(redone)).toEqual(["one", "two"]);
   });
 
+  it("undoes a set_transform", async () => {
+    const { store } = await openStore();
+    await store.apply([{ ...addCaption("one"), id: "c" }], "human");
+    await store.apply([{ type: "set_transform", clipId: "c", transform: { scale: 0.5, x: 100 } }], "agent");
+    const transformOf = (project: ReturnType<ProjectStore["get"]>) =>
+      project.tracks.flatMap((t) => t.clips).find((c) => c.id === "c");
+    expect(transformOf(store.get())).toMatchObject({ transform: { scale: 0.5, x: 100 } });
+    const undone = await store.undo("human");
+    expect(transformOf(undone)).toMatchObject({ transform: { x: 0, y: 0, scale: 1, opacity: 1 } });
+  });
+
   it("a new change after undo clears the redo history", async () => {
     const { store } = await openStore();
     await store.apply([addCaption("one")], "human");

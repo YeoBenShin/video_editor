@@ -46,6 +46,23 @@ export const DEFAULT_TEXT_STYLE: TextStyle = {
   fontWeight: 700,
 };
 
+/** Where a visual clip sits in the frame. Applied about the centre of the frame. */
+export const ClipTransformSchema = z.object({
+  /** Horizontal offset in composition pixels, 0 = centred, positive = right. */
+  x: z.number().min(-10000).max(10000),
+  /** Vertical offset in composition pixels, 0 = centred, positive = down. */
+  y: z.number().min(-10000).max(10000),
+  /** Size multiplier, 1 = unchanged. */
+  scale: z.number().min(0.05).max(5),
+  /** 0 = invisible, 1 = opaque. */
+  opacity: z.number().min(0).max(1),
+});
+export type ClipTransform = z.infer<typeof ClipTransformSchema>;
+
+export const IDENTITY_TRANSFORM: ClipTransform = { x: 0, y: 0, scale: 1, opacity: 1 };
+
+const transformField = ClipTransformSchema.default(IDENTITY_TRANSFORM);
+
 const ClipBaseSchema = z.object({
   id: z.string(),
   timelineStart: z.number().min(0),
@@ -58,6 +75,7 @@ export const VideoClipSchema = ClipBaseSchema.extend({
   sourceEnd: z.number().min(0),
   volume: z.number().min(0).max(2).default(1),
   color: ColorAdjustmentsSchema.default(NEUTRAL_COLOR),
+  transform: transformField,
 });
 export type VideoClip = z.infer<typeof VideoClipSchema>;
 
@@ -75,6 +93,7 @@ export const TextClipSchema = ClipBaseSchema.extend({
   text: z.string(),
   duration: z.number().positive(),
   style: TextStyleSchema.default(DEFAULT_TEXT_STYLE),
+  transform: transformField,
 });
 export type TextClip = z.infer<typeof TextClipSchema>;
 
@@ -83,6 +102,7 @@ export const SceneClipSchema = ClipBaseSchema.extend({
   sceneId: z.string(),
   duration: z.number().positive(),
   props: z.record(z.string(), z.unknown()).default({}),
+  transform: transformField,
 });
 export type SceneClip = z.infer<typeof SceneClipSchema>;
 
@@ -94,6 +114,8 @@ export const ClipSchema = z.discriminatedUnion("kind", [
 ]);
 export type Clip = z.infer<typeof ClipSchema>;
 export type MediaClip = VideoClip | AudioClip;
+/** Clips drawn in the frame: the ones that have a transform. */
+export type VisualClip = VideoClip | TextClip | SceneClip;
 
 export const TrackTypeSchema = z.enum(["video", "audio", "text", "scene"]);
 export type TrackType = z.infer<typeof TrackTypeSchema>;

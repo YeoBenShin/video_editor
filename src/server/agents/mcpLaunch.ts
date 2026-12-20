@@ -26,5 +26,7 @@ export const AGENT_SYSTEM_PROMPT = [
   "Always call get_project first in a turn: the user may have changed things since your last look.",
   "Times are in seconds. Group edits that belong together in apply_operations.",
   "To make a new animated scene, write it with save_scene (a Remotion React component), then add_scene_clip.",
+  "Scenes are overlays drawn on top of the video: give them a transparent background so the video shows through,",
+  "unless the user asks for a full-screen card. Use set_transform to move, scale or fade a scene, text or video clip.",
   "Use preview_frame to check colour or layout when it matters. Reply briefly: say what you changed.",
 ].join(" ");

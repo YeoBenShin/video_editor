@@ -18,7 +18,7 @@
 2. **One way to edit.** The browser and agents send batches of *operations* (`move_clip`, `trim_clip`, `set_color`, `add_scene_clip`, ...) to `POST /api/project/operations`. `applyOperations` in `src/shared` checks and applies a batch as one step. The version goes up by one, and the batch becomes one undo step.
 3. **Live push.** After each change the server sends the new project, with who made it, to every browser over `/ws`. The preview, timeline and panels redraw. Clips the agent changed flash.
 4. **Agents.** The MCP server (`src/mcp`) turns the operations into tools and calls the same HTTP API, so an agent edit is the same as a human edit. The in-app chat runs an `AgentProvider`. The Claude provider spawns `claude -p`, which starts the MCP server. An external MCP client starts the MCP server in the same way.
-5. **Rendering.** `src/remotion/ProjectVideo` draws the project. The browser preview uses it in the Remotion Player. Export (`renderMedia`) and the agent's `preview_frame` (`renderStill`) use it in headless Chrome. Colour grading is one SVG colour matrix, so the preview and the export look the same.
+5. **Rendering.** `src/remotion/ProjectVideo` draws the project. The browser preview uses it in the Remotion Player. Export (`renderMedia`) and the agent's `preview_frame` (`renderStill`) use it in headless Chrome. Colour grading is one SVG colour matrix, and a clip transform (position, scale, opacity) is plain CSS, so the preview and the export look the same.
 6. **Scenes as code.** `save_scene` writes `scenes/<id>.tsx` after esbuild checks that it compiles, and writes `scenes/index.ts` again, which imports every scene. Vite hot-reloads it into the preview. The renderer bundles again when a scene file changes.
 7. **Captions.** `POST /api/captions/auto` transcribes the clip's media with local whisper.cpp (cached per media file). It maps the words that the clip plays to timeline time and replaces the captions in the clip's time range.
 
@@ -38,6 +38,7 @@
 - **The Claude CLI, not the API.** It uses the user's subscription login, not an API key. The in-app agent runs with `--tools ""` and `--strict-mcp-config`, so it can only use the editor tools.
 - **The MCP server calls HTTP, not the store.** One source of truth, one validation path, and the "agent" actor label on changes.
 - **One tool per operation, made from the zod schemas.** A new operation becomes a tool by itself. `apply_operations` covers multi-step edits.
+- **Agents are told scenes are overlays.** The same guidance is in three places: the Claude CLI system prompt (`src/server/agents/mcpLaunch.ts`), the MCP server instructions and the `save_scene` / `set_transform` tool descriptions (`src/mcp/tools.ts`). External MCP clients see only the last two.
 
 ### Rendering and UI
 
