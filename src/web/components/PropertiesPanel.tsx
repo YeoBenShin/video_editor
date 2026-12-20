@@ -182,6 +182,7 @@ function TextFields({ clip, edit }: { clip: TextClip; edit: EditFn }) {
           defaultValue={clip.style.backgroundColor}
           key={clip.style.backgroundColor}
           onBlur={(event) => style({ backgroundColor: event.target.value })}
+          onKeyDown={blurOnEnter}
         />
       </Field>
     </fieldset>
@@ -213,13 +214,22 @@ function PropInput({ value, onCommit }: { value: unknown; onCommit: (value: unkn
     return <input type="color" value={value} onChange={(e) => onCommit(e.target.value)} />;
   }
   if (typeof value === "string") {
-    return <input type="text" defaultValue={value} key={value} onBlur={(e) => e.target.value !== value && onCommit(e.target.value)} />;
+    return (
+      <input
+        type="text"
+        defaultValue={value}
+        key={value}
+        onBlur={(e) => e.target.value !== value && onCommit(e.target.value)}
+        onKeyDown={blurOnEnter}
+      />
+    );
   }
   return (
     <input
       type="text"
       defaultValue={JSON.stringify(value)}
       key={JSON.stringify(value)}
+      onKeyDown={blurOnEnter}
       onBlur={(e) => {
         try {
           onCommit(JSON.parse(e.target.value));
@@ -267,7 +277,7 @@ function NumberInput({
       step={step}
       onChange={(event) => setText(event.target.value)}
       onBlur={commit}
-      onKeyDown={(event) => event.key === "Enter" && (event.target as HTMLInputElement).blur()}
+      onKeyDown={blurOnEnter}
     />
   );
 }
@@ -308,6 +318,11 @@ function Slider({
       <output>{round(local)}</output>
     </label>
   );
+}
+
+/** Enter commits a text box by leaving it, which runs its onBlur. */
+function blurOnEnter(event: React.KeyboardEvent<HTMLInputElement>) {
+  if (event.key === "Enter") event.currentTarget.blur();
 }
 
 function round(value: number): number {

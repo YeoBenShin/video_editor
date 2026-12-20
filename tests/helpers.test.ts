@@ -103,6 +103,19 @@ describe("mergeTokensIntoWords", () => {
     ]);
   });
 
+  it("drops non-speech tags such as (eerie music) and [MUSIC]", () => {
+    const tokens = [
+      { text: " (", start: 0, end: 0.1 },
+      { text: "e", start: 0.1, end: 0.2 },
+      { text: "erie", start: 0.2, end: 0.4 },
+      { text: " music", start: 0.4, end: 0.8 },
+      { text: ")", start: 0.8, end: 0.9 },
+      { text: " Hello", start: 1, end: 1.3 },
+      { text: " [MUSIC]", start: 1.3, end: 2 },
+    ];
+    expect(mergeTokensIntoWords(tokens)).toEqual([{ text: "Hello", start: 1, end: 1.3 }]);
+  });
+
   it("drops empty tokens and whisper markers like [_BEG_]", () => {
     const tokens = [
       { text: "[_BEG_]", start: 0, end: 0 },

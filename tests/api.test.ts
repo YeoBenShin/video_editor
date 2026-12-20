@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { createEditorServer, type EditorServer } from "../src/server/app";
+import type { AgentProvider } from "../src/server/agents/types";
 import type { MediaProbe, Transcriber, VideoRenderer } from "../src/server/services";
 import type { ServerMessage } from "../src/shared/messages";
 
@@ -31,16 +32,34 @@ const fakeRenderer: VideoRenderer = {
 
 let server: EditorServer | undefined;
 
-async function startServer() {
+/** A fake agent: it adds a caption with the user's text, then ends with a session id. */
+function fakeAgent(store: () => EditorServer["store"]): AgentProvider & { sessions: (string | undefined)[] } {
+  const sessions: (string | undefined)[] = [];
+  return {
+    id: "fake",
+    displayName: "Fake agent",
+    sessions,
+    run: async (request, onEvent) => {
+      sessions.push(request.sessionId);
+      onEvent({ kind: "tool_call", id: "t1", name: "add_text_clip", input: {} });
+      await store().apply([{ type: "add_text_clip", text: request.prompt, timelineStart: sessions.length * 5, duration: 1 }], "agent:fake");
+      onEvent({ kind: "tool_result", id: "t1", isError: false, text: "Done." });
+      onEvent({ kind: "text", text: "Added it." });
+      onEvent({ kind: "done", sessionId: "session-1" });
+    },
+  };
+}
+
+async function startServer(options: { agents?: AgentProvider[]; transcriber?: Transcriber } = {}) {
   const root = await mkdtemp(join(tmpdir(), "editor-"));
   server = await createEditorServer({
     dataDir: join(root, "data"),
     scenesDir: join(root, "scenes"),
     port: 0,
     probe: fakeProbe,
-    transcriber: fakeTranscriber,
+    transcriber: options.transcriber ?? fakeTranscriber,
     renderer: fakeRenderer,
-    agents: [],
+    agents: options.agents ?? [],
   });
   return { url: server.url, root };
 }
@@ -116,6 +135,16 @@ describe("project API", () => {
     expect(result.body.error).toMatch(/missing/);
   });
 
+  it("answers 400 for a body that is not JSON", async () => {
+    const { url } = await startServer();
+    const response = await fetch(`${url}/api/project/operations`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "notjson",
+    });
+    expect(response.status).toBe(400);
+  });
+
   it("answers 409 when the base version is stale", async () => {
     const { url } = await startServer();
     await postJson(`${url}/api/project/operations`, {
@@ -153,7 +182,33 @@ describe("media", () => {
   });
 });
 
+describe("media errors", () => {
+  it("answers 400 for an upload in the wrong form field", async () => {
+    const { url } = await startServer();
+    const form = new FormData();
+    form.append("media", new Blob(["x"]), "x.mp4");
+    const response = await fetch(`${url}/api/media`, { method: "POST", body: form });
+    expect(response.status).toBe(400);
+  });
+});
+
 describe("auto captions", () => {
+  it("refuses a clip with no speech and keeps the captions it has", async () => {
+    const { url } = await startServer({ transcriber: { transcribe: async () => [] } });
+    const media = (await uploadMedia(url)).body;
+    await postJson(`${url}/api/project/operations`, {
+      operations: [
+        { type: "add_video_clip", mediaId: media.id, sourceStart: 0, sourceEnd: 10, id: "clip_a" },
+        { type: "add_text_clip", text: "keep me", timelineStart: 1, duration: 2 },
+      ],
+    });
+    const result = await postJson(`${url}/api/captions/auto`, { clipId: "clip_a" });
+    expect(result.status).toBe(400);
+    expect(result.body.error).toMatch(/no speech/i);
+    const project = await (await fetch(`${url}/api/project`)).json();
+    expect(project.tracks.find((t: { type: string }) => t.type === "text").clips).toHaveLength(1);
+  });
+
   it("transcribes a clip and puts captions for the words it plays on the caption track", async () => {
     const { url } = await startServer();
     const media = (await uploadMedia(url)).body;
@@ -227,6 +282,34 @@ export default function BigTitle({ title }: { title: string }) {
   it("refuses a scene id that is not a simple slug", async () => {
     const { url } = await startServer();
     const result = await postJson(`${url}/api/scenes`, { ...titleScene, id: "../evil" });
+    expect(result.status).toBe(400);
+  });
+});
+
+describe("in-app chat", () => {
+  it("runs a turn through a plugged-in provider, pushes its events and continues its session", async () => {
+    const agent = fakeAgent(() => server!.store);
+    const { url } = await startServer({ agents: [agent] });
+    const live = await listen(url);
+    const providers = await (await fetch(`${url}/api/agents`)).json();
+    expect(providers.providers).toEqual([{ id: "fake", displayName: "Fake agent" }]);
+
+    const first = await postJson(`${url}/api/chat`, { providerId: "fake", text: "first" });
+    expect(first.status).toBe(202);
+    await live.waitFor((m) => m.type === "chat" && m.turnId === first.body.turnId && m.event.kind === "done");
+    await live.waitFor((m) => m.type === "project" && m.change?.actor === "agent:fake");
+
+    const second = await postJson(`${url}/api/chat`, { providerId: "fake", text: "second" });
+    await live.waitFor((m) => m.type === "chat" && m.turnId === second.body.turnId && m.event.kind === "done");
+    expect(agent.sessions).toEqual([undefined, "session-1"]);
+    const history = await (await fetch(`${url}/api/chat`)).json();
+    expect(history.filter((m: { type: string }) => m.type === "chat_user")).toHaveLength(2);
+    live.close();
+  });
+
+  it("refuses an unknown provider", async () => {
+    const { url } = await startServer();
+    const result = await postJson(`${url}/api/chat`, { providerId: "nope", text: "hi" });
     expect(result.status).toBe(400);
   });
 });

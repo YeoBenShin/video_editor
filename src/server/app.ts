@@ -131,6 +131,7 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
         updateJob({ ...job, progress, message: message ?? job.message }),
       );
       const captions = wordsToCaptions(words, clip, { ...DEFAULT_GROUPING, maxWords: maxWords ?? DEFAULT_GROUPING.maxWords });
+      if (captions.length === 0) throw new OperationError(`No speech found in clip "${clip.id}". Captions are not changed.`);
       const clipEndTime = clip.timelineStart + (clip.sourceEnd - clip.sourceStart);
       const project = await store.apply(
         [{ type: "set_captions", trackId, replaceFrom: clip.timelineStart, replaceTo: clipEndTime, captions }],
@@ -267,6 +268,12 @@ async function resolveSceneClips(operations: unknown[], scenes: SceneLibrary): P
   });
 }
 
+/** True for errors that carry a 4xx status, e.g. a request body that is not valid JSON. */
+function isClientError(error: unknown): error is { status: number } {
+  const status = (error as { status?: unknown })?.status;
+  return typeof status === "number" && status >= 400 && status < 500;
+}
+
 /** Who made the request: the "actor" in the body or the x-actor header, else "human". */
 function actorOf(req: Request): string {
   const fromBody = typeof req.body?.actor === "string" ? req.body.actor : undefined;
@@ -277,9 +284,11 @@ const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   const status =
     error instanceof VersionConflictError || error instanceof ChatBusyError
       ? 409
-      : error instanceof OperationError
+      : error instanceof OperationError || error instanceof multer.MulterError
         ? 400
-        : 500;
+        : isClientError(error)
+          ? error.status
+          : 500;
   if (status === 500) console.error(error);
   res.status(status).json({ error: error instanceof Error ? error.message : String(error) });
 };

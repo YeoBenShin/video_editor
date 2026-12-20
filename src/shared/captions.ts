@@ -86,6 +86,10 @@ const WHISPER_MARKER = /^\[_[A-Z]+_?\d*\]$/;
  * before it.
  */
 export function mergeTokensIntoWords(tokens: TimedWord[]): TimedWord[] {
+  return dropNonSpeech(joinTokens(tokens));
+}
+
+function joinTokens(tokens: TimedWord[]): TimedWord[] {
   const words: TimedWord[] = [];
   for (const token of tokens) {
     if (token.text.trim() === "" || WHISPER_MARKER.test(token.text.trim())) continue;
@@ -98,4 +102,16 @@ export function mergeTokensIntoWords(tokens: TimedWord[]): TimedWord[] {
     }
   }
   return words;
+}
+
+/** Removes non-speech tags such as "(eerie music)" or "[MUSIC]", which can span several words. */
+function dropNonSpeech(words: TimedWord[]): TimedWord[] {
+  const kept: TimedWord[] = [];
+  let closing: string | undefined;
+  for (const word of words) {
+    if (!closing && /^[([]/.test(word.text)) closing = word.text.startsWith("(") ? ")" : "]";
+    if (!closing) kept.push(word);
+    else if (word.text.includes(closing)) closing = undefined;
+  }
+  return kept;
 }
