@@ -3,8 +3,8 @@
  * live preview (Remotion Player) and the MP4 export (Remotion renderer).
  */
 import { Component, type ComponentType, type ReactNode } from "react";
-import { AbsoluteFill, Audio, OffthreadVideo, Sequence } from "remotion";
-import { colorFilterId, colorMatrix, isNeutral } from "../shared/colorMatrix";
+import { AbsoluteFill, Audio, Sequence } from "remotion";
+import { GradedVideo } from "./GradedVideo";
 import { transformStyle } from "../shared/transform";
 import {
   clipDuration,
@@ -116,25 +116,14 @@ interface MediaClipViewProps<C> {
 
 const VideoClipView: React.FC<MediaClipViewProps<VideoClip>> = ({ clip, muted, src, fps }) => {
   if (!src) return <Placeholder text={`Missing media ${clip.mediaId}`} />;
-  const graded = !isNeutral(clip.color);
-  const matrix = colorMatrix(clip.color);
-  const filterId = colorFilterId(clip.id, matrix);
   return (
-    <AbsoluteFill>
-      {graded && (
-        <svg width="0" height="0" style={{ position: "absolute" }}>
-          <filter id={filterId} colorInterpolationFilters="sRGB">
-            <feColorMatrix type="matrix" values={matrix.join(" ")} />
-          </filter>
-        </svg>
-      )}
-      <OffthreadVideo
-        src={src}
-        style={{ width: "100%", height: "100%", objectFit: "contain", filter: graded ? `url(#${filterId})` : undefined }}
-        volume={muted ? 0 : clip.volume}
-        trimBefore={sourceStartFrame(clip, fps)}
-      />
-    </AbsoluteFill>
+    <GradedVideo
+      clipId={clip.id}
+      src={src}
+      color={clip.color}
+      volume={muted ? 0 : clip.volume}
+      trimBefore={sourceStartFrame(clip, fps)}
+    />
   );
 };
 
