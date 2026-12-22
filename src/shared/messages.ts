@@ -1,5 +1,5 @@
 /** Messages the server pushes to live web clients over the WebSocket. */
-import type { Project } from "./project";
+import type { MediaAsset, Project } from "./project";
 
 export interface SceneMeta {
   id: string;
@@ -7,6 +7,21 @@ export interface SceneMeta {
   description: string;
   defaultDuration: number;
   defaultProps: Record<string, unknown>;
+}
+
+/** A file in the global media library and the number of projects that use it. */
+export type LibraryEntry = MediaAsset & { projectCount: number };
+
+/** One project in the project list. */
+export interface ProjectSummary {
+  id: string;
+  name: string;
+}
+
+export interface ProjectList {
+  /** The project every browser and agent edits. */
+  activeProjectId: string;
+  projects: ProjectSummary[];
 }
 
 export interface ProjectChangeInfo {
@@ -44,6 +59,8 @@ export interface ChatEntry {
 
 export type ServerMessage =
   | { type: "project"; project: Project; change: ProjectChangeInfo | null }
+  | { type: "projects"; list: ProjectList }
+  | { type: "library"; media: LibraryEntry[] }
   | { type: "scenes"; scenes: SceneMeta[] }
   | { type: "job"; job: Job }
   | { type: "chat"; turnId: string; providerId: string; event: AgentEvent }

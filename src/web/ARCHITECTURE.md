@@ -2,7 +2,8 @@
 
 ## How it works
 
-- `useEditor.ts`: WebSocket connection with reconnect. It keeps the project, the last change, scenes, jobs and chat. It works out which clips an agent changed, so they flash.
+- `useEditor.ts`: WebSocket connection with reconnect. It keeps the open project, the project list, the media library, the last change, scenes, jobs and chat. It works out which clips an agent changed, so they flash (not when another project opens).
+- `App.tsx` clears the selection and moves the playhead to 0 when another project opens.
 - `App.tsx`: the workbench, selection, playhead, timeline zoom, snapping on/off, error toast, and one handler per command. `edit(ops)` posts operations as the `human` actor.
 - **Layout** (VS Code style):
 
@@ -10,8 +11,8 @@
   ┌ Toolbar: undo redo │ split delete │ magnet ······ version ● │ [side][timeline][inspector] Export ┐
   ├──┬────────────┬┬─────────────────────────┬┬───────────┤
   │R │ Side panel ││ Preview                 ││ Inspector │
-  │a │ (Media |   ││                         ││ (clip     │
-  │i │  Scenes |  │├─────────────────────────┴┴───────────┤
+  │a │ (Projects |││                         ││ (clip     │
+  │i │  Media |   │├─────────────────────────┴┴───────────┤
   │l │  AI chat)  ││ Timeline                              │
   └──┴────────────┴┴───────────────────────────────────────┘
   ```
@@ -19,7 +20,7 @@
   - `layout.ts` (pure): `LayoutState` (side panel open/section/width, inspector open/width, timeline open/height), `layoutReducer` (toggle, `clickSection`, `showSection`, resize with min/max clamps), `parseLayout` (stored JSON to state; bad fields take defaults).
   - `useLayout.ts`: the reducer, saved to localStorage `videoEditor.layout` on each change.
   - `components/ActivityRail`: section icons and the keyboard shortcuts button. `components/Splitter`: drag handle with pointer capture; it reports the new size, the reducer clamps it.
-  - Side panel sections: `MediaSection` and `ScenesSection` (`components/MediaBin.tsx`), `ChatPanel`. All three stay mounted; the inactive ones are `hidden`.
+  - Side panel sections: `ProjectsSection` (open, new, rename, delete with confirm), `MediaSection` (open project's media with add-to-timeline and remove, then the **Library** list of other files with their project counts) and `ScenesSection` (`components/MediaBin.tsx`), `ChatPanel`. All stay mounted; the inactive ones are `hidden`.
 - **Commands and keys**:
   - `commands.ts`: the command registry. Data only: id, title, category, default bindings, `allowInTextInput`, `repeat`.
   - `keybindings.ts` (pure): chord from a key event (`event.code` for letters and digits; modifiers in the order Cmd, Ctrl, Alt, Shift; Cmd = Meta on a Mac, Ctrl elsewhere), defaults merged with overrides, chord to command lookup, conflicts, display (⌘ ⇧ ⌥ glyphs on a Mac), stored overrides parsing.

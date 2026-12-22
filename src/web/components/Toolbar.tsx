@@ -43,6 +43,9 @@ export function Toolbar(props: ToolbarProps) {
   return (
     <div className="toolbar">
       <strong className="brand">AI Video Editor</strong>
+      <span className="project-name" data-testid="project-name" title="Open project">
+        {project?.name}
+      </span>
       <div className="tool-group">
         <button className="icon-button" aria-label="Undo" title={withShortcut("Undo", bindings, "edit.undo")} onClick={() => api.undo().catch(onError)}>
           <UndoIcon />

@@ -1,5 +1,5 @@
 /** HTTP client for the editor server, used by the MCP tools. */
-import type { Job, SceneMeta } from "../shared/messages";
+import type { Job, LibraryEntry, ProjectList, ProjectSummary, SceneMeta } from "../shared/messages";
 import type { Project } from "../shared/project";
 
 /** An error answer from the editor server; the message is meant for the agent. */
@@ -18,6 +18,18 @@ export class EditorApi {
 
   applyOperations(operations: unknown[], baseVersion?: number): Promise<Project> {
     return this.request("POST", "/api/project/operations", { operations, baseVersion });
+  }
+
+  listProjects(): Promise<ProjectList> {
+    return this.request("GET", "/api/projects");
+  }
+
+  openProject(projectId: string): Promise<ProjectSummary> {
+    return this.request("POST", `/api/projects/${encodeURIComponent(projectId)}/open`, {});
+  }
+
+  listMediaLibrary(): Promise<LibraryEntry[]> {
+    return this.request("GET", "/api/media");
   }
 
   undo(): Promise<Project> {

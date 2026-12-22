@@ -14,6 +14,7 @@ import { ChatPanel } from "./components/ChatPanel";
 import { CloseIcon } from "./components/icons";
 import { KeyboardShortcuts } from "./components/KeyboardShortcuts";
 import { MediaSection, ScenesSection } from "./components/MediaBin";
+import { ProjectsSection } from "./components/ProjectsSection";
 import { Preview } from "./components/Preview";
 import { PropertiesPanel } from "./components/PropertiesPanel";
 import { Splitter } from "./components/Splitter";
@@ -76,6 +77,14 @@ export function App() {
     setPixelsPerSecond(Math.min(MAX_PIXELS_PER_SECOND, Math.max(MIN_PIXELS_PER_SECOND, Math.round(value))));
   }, []);
 
+  // Another project was opened: start at its beginning with nothing selected.
+  const projectId = project?.id;
+  useEffect(() => {
+    setSelectedClipId(null);
+    setCurrentTime(0);
+    playerRef.current?.seekTo(0);
+  }, [projectId]);
+
   // Drop the selection when its clip is gone, e.g. deleted by the agent.
   useEffect(() => {
     if (project && selectedClipId && !findClip(project, selectedClipId)) setSelectedClipId(null);
@@ -122,6 +131,7 @@ export function App() {
       "view.showMedia": () => dispatchLayout({ type: "showSection", section: "media" }),
       "view.showScenes": () => dispatchLayout({ type: "showSection", section: "scenes" }),
       "view.showAssistant": () => dispatchLayout({ type: "showSection", section: "assistant" }),
+      "view.showProjects": () => dispatchLayout({ type: "showSection", section: "projects" }),
       "view.keyboardShortcuts": () => setShortcutsOpen((open) => !open),
     };
   }, [project, currentTime, selectedClipId, pixelsPerSecond, seek, edit, report, zoom, dispatchLayout]);
@@ -156,8 +166,11 @@ export function App() {
         />
         {/* Sections stay mounted while hidden, so a chat draft or an upload survives switching. */}
         <aside className="side-panel" style={{ width: sidebar.width }} hidden={!sidebar.open} data-testid="side-panel">
+          <div className="section" hidden={sidebar.section !== "projects"}>
+            <ProjectsSection projects={editor.projects} onError={report} />
+          </div>
           <div className="section" hidden={sidebar.section !== "media"}>
-            <MediaSection project={project} edit={edit} onError={report} />
+            <MediaSection project={project} library={editor.library} edit={edit} onError={report} />
           </div>
           <div className="section" hidden={sidebar.section !== "scenes"}>
             <ScenesSection scenes={editor.scenes} currentTime={currentTime} edit={edit} />

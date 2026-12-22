@@ -143,8 +143,14 @@ export const MediaAssetSchema = z.object({
 });
 export type MediaAsset = z.infer<typeof MediaAssetSchema>;
 
+export const DEFAULT_PROJECT_NAME = "Untitled project";
+
+/** A project name: trimmed, 1 to 100 characters. */
+export const ProjectNameSchema = z.string().trim().min(1, "The project name is empty.").max(100);
+
 export const ProjectSchema = z.object({
   id: z.string(),
+  name: ProjectNameSchema.default(DEFAULT_PROJECT_NAME),
   version: z.number().int().nonnegative(),
   fps: z.number().int().positive(),
   width: z.number().int().positive(),
@@ -162,9 +168,10 @@ export const CLIP_KIND_FOR_TRACK: Record<TrackType, Clip["kind"]> = {
   scene: "scene",
 };
 
-export function createEmptyProject(id: string): Project {
+export function createEmptyProject(id: string, name: string = DEFAULT_PROJECT_NAME): Project {
   return {
     id,
+    name,
     version: 0,
     fps: 30,
     width: 1920,

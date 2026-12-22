@@ -22,12 +22,15 @@ export interface ToolDefinition {
   run(args: Record<string, unknown>, api: EditorApi): Promise<ToolContent[]>;
 }
 
-/** Operations only the server does itself (media comes in through upload). */
+/** Operations with their own tool (add_media_from_library), as the server fills in the media details. */
 const SERVER_ONLY_OPERATIONS = new Set<OperationType>(["add_media"]);
 
 const OPERATION_DESCRIPTIONS: Record<OperationType, string> = {
   add_media: "",
-  remove_media: "Remove an unused media file from the project.",
+  remove_media:
+    "Remove an unused media file from the project. The file stays in the media library while other projects use it; " +
+    "when no project uses it, it is deleted.",
+  rename_project: "Rename the open project.",
   add_track: "Add a new track. Use a second track of the same type to layer clips at the same time.",
   remove_track: "Remove a track and all its clips.",
   add_video_clip:
@@ -117,6 +120,40 @@ const generalTools: ToolDefinition[] = [
       const before = await api.getProject();
       const after = await api.applyOperations(args.operations as unknown[], args.baseVersion as number | undefined);
       return [text(changeReport(before, after))];
+    },
+  },
+  {
+    name: "list_projects",
+    description:
+      "List the user's projects (id and name) and which one is open. All other tools read and edit the open project.",
+    inputSchema: { type: "object", properties: {} },
+    run: async (_args, api) => [text(JSON.stringify(await api.listProjects(), null, 1))],
+  },
+  {
+    name: "open_project",
+    description:
+      "Open another project. The user's editor switches to it too. Only do this when the user asks to work on another project.",
+    inputSchema: { type: "object", properties: { projectId: { type: "string" } }, required: ["projectId"] },
+    run: async (args, api) => {
+      const opened = await api.openProject(String(args.projectId));
+      return [text(`Opened project "${opened.name}" (${opened.id}). Read it with get_project.`)];
+    },
+  },
+  {
+    name: "list_media_library",
+    description:
+      "List every uploaded media file in the shared media library, with projectCount: how many projects use it. " +
+      "Files that the open project does not have yet can be added with add_media_from_library.",
+    inputSchema: { type: "object", properties: {} },
+    run: async (_args, api) => [text(JSON.stringify(await api.listMediaLibrary(), null, 1))],
+  },
+  {
+    name: "add_media_from_library",
+    description: "Add a file from the media library to the open project's media, without a copy. Then put it on the timeline.",
+    inputSchema: { type: "object", properties: { mediaId: { type: "string" } }, required: ["mediaId"] },
+    run: async (args, api) => {
+      const project = await api.applyOperations([{ type: "add_media", mediaId: String(args.mediaId) }]);
+      return [text(`Added media "${args.mediaId}". Project is now at version ${project.version}.`)];
     },
   },
   {
@@ -235,6 +272,7 @@ export const TOOLS: ToolDefinition[] = [...generalTools, ...operationTools];
 
 export const SERVER_INSTRUCTIONS =
   "These tools edit a video project that a human is editing at the same time in a web editor. " +
+  "The user has several projects; the tools edit the open one (see list_projects). " +
   "Every change you make shows in their editor at once, and theirs show in get_project. " +
   "All times are in seconds. Tracks hold one kind of clip (video, audio, text, scene), and clips on one track must " +
   "not overlap. Read the project with get_project before you edit. Use apply_operations for edits that belong " +

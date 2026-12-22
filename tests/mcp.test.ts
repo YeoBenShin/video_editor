@@ -176,3 +176,36 @@ describe("MCP tools", () => {
     expect(project.tracks.flatMap((t: { clips: unknown[] }) => t.clips)).toHaveLength(0);
   });
 });
+
+describe("MCP project and library tools", () => {
+  it("lists projects, opens one, and adds a library file to the open project", async () => {
+    const { call, editorUrl } = await connect();
+    const media = await addMedia(editorUrl);
+    const firstId = (await (await fetch(`${editorUrl}/api/projects`)).json()).activeProjectId;
+    await fetch(`${editorUrl}/api/projects`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Second" }),
+    });
+
+    const listed = await call("list_projects");
+    expect(listed.text).toContain("Second");
+    expect(listed.text).toContain(firstId);
+
+    const library = await call("list_media_library");
+    expect(library.text).toContain(media.id);
+    expect(library.text).toContain('"projectCount": 1');
+
+    const added = await call("add_media_from_library", { mediaId: media.id });
+    expect(added.isError).toBe(false);
+    expect((await call("get_project")).text).toContain(media.id);
+    expect((await call("list_media_library")).text).toContain('"projectCount": 2');
+
+    const missing = await call("add_media_from_library", { mediaId: "media_nope" });
+    expect(missing.isError).toBe(true);
+
+    const opened = await call("open_project", { projectId: firstId });
+    expect(opened.isError).toBe(false);
+    expect((await (await fetch(`${editorUrl}/api/project`)).json()).id).toBe(firstId);
+  });
+});

@@ -1,9 +1,9 @@
 /** Editor layout state (open panels, active side panel section, panel sizes) and its reducer. Pure. */
 
-export type SectionId = "media" | "scenes" | "assistant";
+export type SectionId = "projects" | "media" | "scenes" | "assistant";
 export type PanelId = "sidebar" | "inspector" | "timeline";
 
-export const SECTIONS: SectionId[] = ["media", "scenes", "assistant"];
+export const SECTIONS: SectionId[] = ["projects", "media", "scenes", "assistant"];
 
 export interface LayoutState {
   sidebar: { open: boolean; section: SectionId; width: number };

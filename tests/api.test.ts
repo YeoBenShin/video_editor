@@ -336,3 +336,126 @@ describe("export and preview frames", () => {
     expect(response.headers.get("content-type")).toBe("image/png");
   });
 });
+
+async function send(url: string, method: string, body?: unknown) {
+  const response = await fetch(url, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+describe("projects", () => {
+  it("lists projects, creates one, opens it, and pushes the switch to live clients", async () => {
+    const { url } = await startServer();
+    const initial = await (await fetch(`${url}/api/projects`)).json();
+    expect(initial.projects).toHaveLength(1);
+    const live = await listen(url);
+    await live.waitFor((m) => m.type === "projects");
+
+    const created = await postJson(`${url}/api/projects`, { name: "Second cut" });
+    expect(created.status).toBe(200);
+    expect(created.body).toMatchObject({ name: "Second cut" });
+    const project = await (await fetch(`${url}/api/project`)).json();
+    expect(project).toMatchObject({ id: created.body.id, name: "Second cut", version: 0 });
+    await live.waitFor((m) => m.type === "project" && m.project.id === created.body.id && m.change === null);
+    await live.waitFor((m) => m.type === "projects" && m.list.activeProjectId === created.body.id);
+
+    const reopened = await postJson(`${url}/api/projects/${initial.activeProjectId}/open`, {});
+    expect(reopened.status).toBe(200);
+    expect((await (await fetch(`${url}/api/project`)).json()).id).toBe(initial.activeProjectId);
+    live.close();
+  });
+
+  it("edits go to the open project only", async () => {
+    const { url } = await startServer();
+    const first = (await (await fetch(`${url}/api/projects`)).json()).activeProjectId;
+    await postJson(`${url}/api/projects`, { name: "Other" });
+    await postJson(`${url}/api/project/operations`, {
+      operations: [{ type: "add_text_clip", text: "Only here", timelineStart: 0, duration: 2 }],
+    });
+    await postJson(`${url}/api/projects/${first}/open`, {});
+    const project = await (await fetch(`${url}/api/project`)).json();
+    expect(project.tracks.flatMap((t: { clips: unknown[] }) => t.clips)).toHaveLength(0);
+  });
+
+  it("renames and deletes projects, and answers 400 for an unknown or empty one", async () => {
+    const { url } = await startServer();
+    const first = (await (await fetch(`${url}/api/projects`)).json()).activeProjectId;
+    const renamed = await send(`${url}/api/projects/${first}`, "PATCH", { name: "Renamed" });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.name).toBe("Renamed");
+    expect((await send(`${url}/api/projects/${first}`, "PATCH", { name: " " })).status).toBe(400);
+    expect((await postJson(`${url}/api/projects/nope/open`, {})).status).toBe(400);
+
+    const deleted = await send(`${url}/api/projects/${first}`, "DELETE");
+    expect(deleted.status).toBe(200);
+    const list = await (await fetch(`${url}/api/projects`)).json();
+    expect(list.projects.map((p: { id: string }) => p.id)).not.toContain(first);
+    expect(list.projects).toHaveLength(1);
+  });
+
+  it("refuses to delete a scene that a project which is not open still uses", async () => {
+    const { url } = await startServer();
+    await postJson(`${url}/api/scenes`, {
+      id: "s",
+      name: "S",
+      description: "",
+      defaultDuration: 1,
+      defaultProps: {},
+      code: `export default function S() { return null; }`,
+    });
+    await postJson(`${url}/api/project/operations`, { operations: [{ type: "add_scene_clip", sceneId: "s" }] });
+    await postJson(`${url}/api/projects`, { name: "Other" });
+    const result = await send(`${url}/api/scenes/s`, "DELETE");
+    expect(result.status).toBe(400);
+  });
+});
+
+describe("media library", () => {
+  it("shares one uploaded file between projects without a copy, and deletes it when no project uses it", async () => {
+    const { url, root } = await startServer();
+    const live = await listen(url);
+    const media = (await uploadMedia(url)).body;
+    const firstProject = (await (await fetch(`${url}/api/projects`)).json()).activeProjectId;
+    let library = await (await fetch(`${url}/api/media`)).json();
+    expect(library).toEqual([expect.objectContaining({ id: media.id, projectCount: 1 })]);
+
+    const second = (await postJson(`${url}/api/projects`, { name: "Second" })).body;
+    const added = await postJson(`${url}/api/project/operations`, { operations: [{ type: "add_media", mediaId: media.id }] });
+    expect(added.status).toBe(200);
+    expect(added.body.media).toEqual([media]);
+    library = await (await fetch(`${url}/api/media`)).json();
+    expect(library).toEqual([expect.objectContaining({ id: media.id, projectCount: 2 })]);
+    await live.waitFor((m) => m.type === "library" && m.media[0]?.projectCount === 2);
+
+    await send(`${url}/api/projects/${firstProject}`, "DELETE");
+    expect((await fetch(`${url}/media/${media.file}`)).status).toBe(200);
+    await send(`${url}/api/projects/${second.id}`, "DELETE");
+    expect(await (await fetch(`${url}/api/media`)).json()).toEqual([]);
+    await expect(readFile(join(root, "data", "media", media.file))).rejects.toThrow();
+    live.close();
+  });
+
+  it("refuses to add media the library does not have", async () => {
+    const { url } = await startServer();
+    const result = await postJson(`${url}/api/project/operations`, { operations: [{ type: "add_media", mediaId: "media_nope" }] });
+    expect(result.status).toBe(400);
+    expect(result.body.error).toMatch(/media_nope/);
+  });
+
+  it("deletes the cached transcript with the file", async () => {
+    const { url, root } = await startServer();
+    const media = (await uploadMedia(url)).body;
+    await postJson(`${url}/api/project/operations`, {
+      operations: [{ type: "add_video_clip", mediaId: media.id, sourceStart: 0, sourceEnd: 10, id: "clip_a" }],
+    });
+    await postJson(`${url}/api/captions/auto`, { clipId: "clip_a" });
+    const transcript = join(root, "data", "transcripts", `${media.id}.json`);
+    await readFile(transcript);
+    const project = (await (await fetch(`${url}/api/projects`)).json()).activeProjectId;
+    await send(`${url}/api/projects/${project}`, "DELETE");
+    await expect(readFile(transcript)).rejects.toThrow();
+  });
+});
