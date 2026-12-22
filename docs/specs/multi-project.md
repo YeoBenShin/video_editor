@@ -17,7 +17,7 @@ Source: user request (2026-12-22).
 
 - The server has one *open* project. Every browser and every agent sees and edits it, as before. Opening another project switches all of them.
 - Each project keeps its own undo / redo history while the server runs, also after switching away and back.
-- Agents: `list_projects` reads the projects and which one is open. `get_project` includes the project name.
+- Agents: `list_projects` reads the projects and which one is open. `open_project` opens one (the user's editor switches too). `get_project` includes the project name.
 
 ## 3. Global media library with a use counter
 
