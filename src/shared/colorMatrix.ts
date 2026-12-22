@@ -1,7 +1,7 @@
 /**
- * Turns colour adjustments into one 4x5 colour matrix for an SVG
- * <feColorMatrix type="matrix">. The same matrix drives the preview and the
- * exported video, so both look the same.
+ * Turns colour adjustments into one 4x5 colour matrix, in SVG
+ * <feColorMatrix type="matrix"> order. The export applies it as an SVG filter,
+ * the browser preview as WebGL uniforms (colorMatrixUniforms).
  */
 import type { ColorAdjustments } from "./project";
 
@@ -111,6 +111,18 @@ export function applyColorMatrix(matrix: number[], rgb: number[]): number[] {
   return [0, 1, 2].map((row) => input.reduce((sum, value, col) => sum + value * matrix[row * 5 + col]!, 0));
 }
 
+/**
+ * The element id for a clip's SVG colour filter. It holds a hash of the matrix
+ * values, so a different grade gives a different id.
+ */
+export function colorFilterId(clipId: string, matrix: number[]): string {
+  let hash = 0x811c9dc5;
+  for (const char of matrix.join(" ")) {
+    hash = Math.imul(hash ^ char.charCodeAt(0), 0x01000193);
+  }
+  return `color-${clipId}-${(hash >>> 0).toString(36)}`;
+}
+
 /** True if the adjustments change nothing, so no filter is needed. */
 export function isNeutral(adjustments: ColorAdjustments): boolean {
   return (
@@ -121,4 +133,19 @@ export function isNeutral(adjustments: ColorAdjustments): boolean {
     adjustments.temperature === 0 &&
     adjustments.hue === 0
   );
+}
+
+/** WebGL uniforms for a 4x5 colour matrix: a column-major mat4 and the offset column as a vec4. */
+export interface ColorMatrixUniforms {
+  matrix: number[];
+  offset: number[];
+}
+
+/** Splits the 20 feColorMatrix values into a column-major mat4 (R, G, B, A columns) and a vec4 offset. */
+export function colorMatrixUniforms(matrix: number[]): ColorMatrixUniforms {
+  const rows = [0, 1, 2, 3];
+  return {
+    matrix: rows.flatMap((col) => rows.map((row) => matrix[row * 5 + col]!)),
+    offset: rows.map((row) => matrix[row * 5 + 4]!),
+  };
 }

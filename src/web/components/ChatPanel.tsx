@@ -50,9 +50,9 @@ export function ChatPanel({ chat, onError }: ChatPanelProps) {
   };
 
   return (
-    <div className="panel chat" data-testid="chat">
-      <header>
-        <h2>AI assistant</h2>
+    <div className="chat" data-testid="chat">
+      <header className="panel-header">
+        <h2>AI Assistant</h2>
         <select value={providerId} onChange={(event) => setProviderId(event.target.value)} aria-label="Agent">
           {providers.map((provider) => (
             <option key={provider.id} value={provider.id}>
@@ -60,7 +60,11 @@ export function ChatPanel({ chat, onError }: ChatPanelProps) {
             </option>
           ))}
         </select>
-        <button onClick={() => api.resetChat().then(() => location.reload(), onError)} title="Start a new conversation">
+        <button
+          className="small"
+          onClick={() => api.resetChat().then(() => location.reload(), onError)}
+          title="Start a new conversation"
+        >
           New
         </button>
       </header>

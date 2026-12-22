@@ -1,20 +1,21 @@
-/** Lists media files and Remotion scenes; upload, add to the timeline, or drag onto a track. */
+/**
+ * The Media and Scenes sections of the side panel. Media: upload files, add
+ * them to the timeline or drag them onto a track. Scenes: add Remotion scenes.
+ */
 import { useRef, useState } from "react";
 import type { SceneMeta } from "../../shared/messages";
 import type { MediaAsset, Project } from "../../shared/project";
 import { api } from "../api";
 import type { EditFn } from "../App";
-import { formatTime, MEDIA_DRAG_TYPE, SCENE_DRAG_TYPE } from "./Timeline";
+import { formatTime, MEDIA_DRAG_TYPE, SCENE_DRAG_TYPE, setBinDragItem } from "./Timeline";
 
-interface MediaBinProps {
+interface MediaSectionProps {
   project: Project;
-  scenes: SceneMeta[];
-  currentTime: number;
   edit: EditFn;
   onError: (error: unknown) => void;
 }
 
-export function MediaBin({ project, scenes, currentTime, edit, onError }: MediaBinProps) {
+export function MediaSection({ project, edit, onError }: MediaSectionProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
 
@@ -37,6 +38,7 @@ export function MediaBin({ project, scenes, currentTime, edit, onError }: MediaB
   return (
     <div
       className="bin"
+      data-testid="media-section"
       onDragOver={(event) => {
         if (event.dataTransfer.types.includes("Files")) event.preventDefault();
       }}
@@ -46,23 +48,25 @@ export function MediaBin({ project, scenes, currentTime, edit, onError }: MediaB
         void upload(event.dataTransfer.files);
       }}
     >
-      <section>
-        <header>
-          <h2>Media</h2>
-          <button onClick={() => fileInput.current?.click()}>Import</button>
-          <input
-            ref={fileInput}
-            type="file"
-            accept="video/*,audio/*"
-            multiple
-            hidden
-            data-testid="media-input"
-            onChange={(event) => {
-              if (event.target.files) void upload(event.target.files);
-              event.target.value = "";
-            }}
-          />
-        </header>
+      <header className="panel-header">
+        <h2>Media</h2>
+        <button className="small" onClick={() => fileInput.current?.click()}>
+          Import
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="video/*,audio/*"
+          multiple
+          hidden
+          data-testid="media-input"
+          onChange={(event) => {
+            if (event.target.files) void upload(event.target.files);
+            event.target.value = "";
+          }}
+        />
+      </header>
+      <div className="panel-body">
         {uploading > 0 && <p className="muted">Uploading {uploading} file(s)…</p>}
         {project.media.length === 0 && <p className="muted">Drop video or audio files here.</p>}
         <ul>
@@ -70,7 +74,11 @@ export function MediaBin({ project, scenes, currentTime, edit, onError }: MediaB
             <li
               key={media.id}
               draggable
-              onDragStart={(event) => event.dataTransfer.setData(MEDIA_DRAG_TYPE, media.id)}
+              onDragStart={(event) => {
+                event.dataTransfer.setData(MEDIA_DRAG_TYPE, media.id);
+                setBinDragItem({ kind: "media", id: media.id });
+              }}
+              onDragEnd={() => setBinDragItem(null)}
               title="Drag onto a track, or press +"
             >
               <span className="item-name">{media.fileName}</span>
@@ -84,18 +92,35 @@ export function MediaBin({ project, scenes, currentTime, edit, onError }: MediaB
             </li>
           ))}
         </ul>
-      </section>
-      <section>
-        <header>
-          <h2>Scenes</h2>
-        </header>
+      </div>
+    </div>
+  );
+}
+
+interface ScenesSectionProps {
+  scenes: SceneMeta[];
+  currentTime: number;
+  edit: EditFn;
+}
+
+export function ScenesSection({ scenes, currentTime, edit }: ScenesSectionProps) {
+  return (
+    <div className="bin" data-testid="scenes-section">
+      <header className="panel-header">
+        <h2>Scenes</h2>
+      </header>
+      <div className="panel-body">
         <p className="muted">Remotion scenes. Ask the assistant to write new ones.</p>
         <ul>
           {scenes.map((scene) => (
             <li
               key={scene.id}
               draggable
-              onDragStart={(event) => event.dataTransfer.setData(SCENE_DRAG_TYPE, scene.id)}
+              onDragStart={(event) => {
+                event.dataTransfer.setData(SCENE_DRAG_TYPE, scene.id);
+                setBinDragItem({ kind: "scene", id: scene.id });
+              }}
+              onDragEnd={() => setBinDragItem(null)}
               title={scene.description}
             >
               <span className="item-name">{scene.name}</span>
@@ -109,7 +134,7 @@ export function MediaBin({ project, scenes, currentTime, edit, onError }: MediaB
             </li>
           ))}
         </ul>
-      </section>
+      </div>
     </div>
   );
 }

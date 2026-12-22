@@ -8,8 +8,10 @@ import { z } from "zod";
 import { COLOR_PRESET_NAMES, colorPreset } from "./colorPresets";
 import {
   CLIP_KIND_FOR_TRACK,
+  ClipTransformSchema,
   ColorAdjustmentsSchema,
   DEFAULT_TEXT_STYLE,
+  IDENTITY_TRANSFORM,
   MediaAssetSchema,
   NEUTRAL_COLOR,
   ProjectSchema,
@@ -22,6 +24,7 @@ import {
   type Project,
   type Track,
   type TrackType,
+  type VisualClip,
 } from "./project";
 
 /** Thrown when an operation can not be applied. The message is for humans and LLMs. */
@@ -112,6 +115,7 @@ export const OperationSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("set_color"), clipId: z.string(), color: ColorAdjustmentsSchema.partial() }),
   z.object({ type: z.literal("apply_color_preset"), clipId: z.string(), preset: z.enum(COLOR_PRESET_NAMES) }),
+  z.object({ type: z.literal("set_transform"), clipId: z.string(), transform: ClipTransformSchema.partial() }),
   z.object({ type: z.literal("set_volume"), clipId: z.string(), volume: z.number().min(0).max(2) }),
   z.object({
     type: z.literal("set_scene_props"),
@@ -223,6 +227,7 @@ function applyOne(project: Project, op: Operation, options: ApplyOptions): void 
         timelineStart: op.timelineStart,
         duration: op.duration,
         style: { ...DEFAULT_TEXT_STYLE, ...op.style },
+        transform: { ...IDENTITY_TRANSFORM },
       };
       insertClip(track, clip);
       return;
@@ -237,6 +242,7 @@ function applyOne(project: Project, op: Operation, options: ApplyOptions): void 
         timelineStart: op.timelineStart ?? trackEnd(track),
         duration: op.duration,
         props: op.props ?? {},
+        transform: { ...IDENTITY_TRANSFORM },
       };
       insertClip(track, clip);
       return;
@@ -280,6 +286,11 @@ function applyOne(project: Project, op: Operation, options: ApplyOptions): void 
     case "apply_color_preset": {
       const clip = requireClipOfKind(project, op.clipId, "video");
       clip.color = colorPreset(op.preset);
+      return;
+    }
+    case "set_transform": {
+      const clip = requireVisualClip(project, op.clipId);
+      clip.transform = { ...IDENTITY_TRANSFORM, ...clip.transform, ...op.transform };
       return;
     }
     case "set_volume": {
@@ -331,7 +342,7 @@ function addMediaClip(
     timelineStart: op.timelineStart ?? trackEnd(track),
     volume: 1,
   };
-  insertClip(track, kind === "video" ? { ...base, kind, color: { ...NEUTRAL_COLOR } } : { ...base, kind });
+  insertClip(track, kind === "video" ? { ...base, kind, color: { ...NEUTRAL_COLOR }, transform: { ...IDENTITY_TRANSFORM } } : { ...base, kind });
 }
 
 function trimClip(project: Project, op: Extract<Operation, { type: "trim_clip" }>): void {
@@ -391,6 +402,7 @@ function setCaptions(project: Project, op: Extract<Operation, { type: "set_capti
       timelineStart: caption.start,
       duration: caption.end - caption.start,
       style: { ...DEFAULT_TEXT_STYLE, ...op.style },
+      transform: { ...IDENTITY_TRANSFORM },
     });
   }
 }
@@ -472,6 +484,16 @@ function requireClipOfKind<K extends Clip["kind"]>(project: Project, clipId: str
     throw new OperationError(`Clip "${clipId}" is a ${clip.kind} clip; this needs a ${kind} clip.`);
   }
   return clip as Extract<Clip, { kind: K }>;
+}
+
+function requireVisualClip(project: Project, clipId: string): VisualClip {
+  const { clip } = requireClip(project, clipId);
+  if (clip.kind === "audio") {
+    throw new OperationError(
+      `Clip "${clipId}" is an audio clip; it is not drawn in the frame. A transform needs a video, text or scene clip.`,
+    );
+  }
+  return clip;
 }
 
 function uniqueClipId(project: Project, requested: string | undefined, options: ApplyOptions): string {

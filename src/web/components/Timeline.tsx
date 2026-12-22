@@ -13,6 +13,7 @@ import {
   type Track,
 } from "../../shared/project";
 import type { EditFn } from "../App";
+import { snapClip, snapTargets, type SnapLimits } from "../snapping";
 
 interface TimelineProps {
   project: Project;
@@ -23,11 +24,15 @@ interface TimelineProps {
   onSeek: (seconds: number) => void;
   agentTouchedClipIds: Set<string>;
   edit: EditFn;
+  pixelsPerSecond: number;
+  onZoom: (pixelsPerSecond: number) => void;
+  /** When false, drags do not snap. */
+  snapEnabled: boolean;
 }
 
 type DragMode = "move" | "trim-start" | "trim-end";
 
-/** A clip being dragged: where it would land if dropped now. */
+/** A clip being dragged: where it would land if dropped now, and the time it snapped to. */
 interface DragState {
   clipId: string;
   mode: DragMode;
@@ -38,17 +43,35 @@ interface DragState {
   trackId: string;
   start: number;
   duration: number;
+  snappedTo: number | null;
+}
+
+/** An item dragged from the media bin or scene list. */
+export interface BinDragItem {
+  kind: "media" | "scene";
+  id: string;
+}
+
+let binDragItem: BinDragItem | null = null;
+
+/** Called by the bin on dragstart (item) and dragend (null). `dragover` events can not read the item, so the timeline reads it here. */
+export function setBinDragItem(item: BinDragItem | null): void {
+  binDragItem = item;
 }
 
 const LABEL_WIDTH = 190;
 const SNAP_PIXELS = 8;
+const MIN_CLIP_SECONDS = 0.1;
+export const MIN_PIXELS_PER_SECOND = 10;
+export const MAX_PIXELS_PER_SECOND = 300;
 export const MEDIA_DRAG_TYPE = "application/x-editor-media";
 export const SCENE_DRAG_TYPE = "application/x-editor-scene";
 
 export function Timeline(props: TimelineProps) {
-  const { project, currentTime, onSeek } = props;
-  const [pixelsPerSecond, setPixelsPerSecond] = useState(60);
+  const { project, currentTime, onSeek, pixelsPerSecond, onZoom } = props;
   const [drag, setDrag] = useState<DragState | null>(null);
+  const [dropSnap, setDropSnap] = useState<number | null>(null);
+  const snapLine = drag ? drag.snappedTo : dropSnap;
   const totalSeconds = Math.max(projectDuration(project) + 10, 30);
   const width = totalSeconds * pixelsPerSecond;
 
@@ -60,13 +83,13 @@ export function Timeline(props: TimelineProps) {
           Zoom
           <input
             type="range"
-            min={10}
-            max={300}
+            min={MIN_PIXELS_PER_SECOND}
+            max={MAX_PIXELS_PER_SECOND}
             value={pixelsPerSecond}
-            onChange={(event) => setPixelsPerSecond(Number(event.target.value))}
+            onChange={(event) => onZoom(Number(event.target.value))}
           />
         </label>
-        <span className="hint">Drag to move · drag edges to trim · S split · Delete remove · Space play</span>
+        <span className="hint">Drag to move · drag edges to trim</span>
       </div>
       <div className="timeline-scroll">
         <div className="timeline-content" style={{ width: width + LABEL_WIDTH }}>
@@ -77,12 +100,15 @@ export function Timeline(props: TimelineProps) {
               track={track}
               {...props}
               width={width}
-              pixelsPerSecond={pixelsPerSecond}
               drag={drag}
               setDrag={setDrag}
+              setDropSnap={setDropSnap}
             />
           ))}
           <div className="playhead" style={{ left: LABEL_WIDTH + currentTime * pixelsPerSecond }} />
+          {snapLine !== null && (
+            <div className="snap-line" data-testid="snap-line" style={{ left: LABEL_WIDTH + snapLine * pixelsPerSecond }} />
+          )}
         </div>
       </div>
     </div>
@@ -132,24 +158,52 @@ function Ruler({
 interface TrackRowProps extends TimelineProps {
   track: Track;
   width: number;
-  pixelsPerSecond: number;
   drag: DragState | null;
   setDrag: (drag: DragState | null) => void;
+  setDropSnap: (time: number | null) => void;
 }
 
 function TrackRow(props: TrackRowProps) {
-  const { track, width, pixelsPerSecond, edit, onSelect } = props;
+  const { track, width, pixelsPerSecond, edit, onSelect, project, scenes, setDropSnap } = props;
+
+  /** Where a bin item dropped at this pointer position starts, after snapping. */
+  const dropPlacement = (event: React.DragEvent<HTMLDivElement>, item: BinDragItem | null) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const start = (event.clientX - box.left) / pixelsPerSecond;
+    const duration = item ? binItemDuration(item, project, scenes) : 0;
+    const targets = props.snapEnabled ? snapTargets(project, props.currentTime) : [];
+    return snapClip({ mode: "move", start, duration, targets, tolerance: SNAP_PIXELS / pixelsPerSecond });
+  };
+
+  const accepts = (item: BinDragItem | null, types: readonly string[]) =>
+    item
+      ? item.kind === "media"
+        ? track.type === "video" || track.type === "audio"
+        : track.type === "scene"
+      : (types.includes(MEDIA_DRAG_TYPE) && (track.type === "video" || track.type === "audio")) ||
+        (types.includes(SCENE_DRAG_TYPE) && track.type === "scene");
+
+  const onDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!accepts(binDragItem, event.dataTransfer.types)) {
+      setDropSnap(null);
+      return;
+    }
+    event.preventDefault();
+    setDropSnap(dropPlacement(event, binDragItem).snappedTo);
+  };
 
   const onDrop = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
-    const box = event.currentTarget.getBoundingClientRect();
-    const time = Math.max(0, roundTime((event.clientX - box.left) / pixelsPerSecond));
+    setDropSnap(null);
     const mediaId = event.dataTransfer.getData(MEDIA_DRAG_TYPE);
     const sceneId = event.dataTransfer.getData(SCENE_DRAG_TYPE);
-    if (mediaId && (track.type === "video" || track.type === "audio")) {
-      void edit([{ type: `add_${track.type}_clip`, mediaId, trackId: track.id, timelineStart: time }]);
-    } else if (sceneId && track.type === "scene") {
-      void edit([{ type: "add_scene_clip", sceneId, trackId: track.id, timelineStart: time }]);
+    const item: BinDragItem | null = mediaId ? { kind: "media", id: mediaId } : sceneId ? { kind: "scene", id: sceneId } : null;
+    if (!item || !accepts(item, [])) return;
+    const { start } = dropPlacement(event, item);
+    if (item.kind === "media") {
+      void edit([{ type: `add_${track.type}_clip`, mediaId: item.id, trackId: track.id, timelineStart: start }]);
+    } else {
+      void edit([{ type: "add_scene_clip", sceneId: item.id, trackId: track.id, timelineStart: start }]);
     }
   };
 
@@ -179,7 +233,8 @@ function TrackRow(props: TrackRowProps) {
         onPointerDown={(event) => {
           if (event.target === event.currentTarget) onSelect(null);
         }}
-        onDragOver={(event) => event.preventDefault()}
+        onDragOver={onDragOver}
+        onDragLeave={() => setDropSnap(null)}
         onDrop={onDrop}
       >
         {track.clips.map((clip) => (
@@ -233,6 +288,7 @@ function TimelineClip(props: TrackRowProps & { clip: Clip }) {
       trackId: track.id,
       start: clip.timelineStart,
       duration: clipDuration(clip),
+      snappedTo: null,
     };
     dragRef.current = state;
     setDrag(state);
@@ -242,22 +298,28 @@ function TimelineClip(props: TrackRowProps & { clip: Clip }) {
     const current = dragRef.current;
     if (!current) return;
     const delta = (event.clientX - current.pointerStartX) / pixelsPerSecond;
-    const next = { ...current };
-    const snap = (time: number) => snapTime(time, project, clip.id, props.currentTime, SNAP_PIXELS / pixelsPerSecond);
+    const targets = props.snapEnabled ? snapTargets(project, props.currentTime, clip.id) : [];
+    const tolerance = SNAP_PIXELS / pixelsPerSecond;
+    const originalEnd = current.originalStart + current.originalDuration;
+    let limits: SnapLimits;
+    let candidate: { start: number; duration: number };
     if (current.mode === "move") {
-      const snappedStart = snap(current.originalStart + delta);
-      const snappedEnd = snap(current.originalStart + delta + current.originalDuration) - current.originalDuration;
-      const rawStart = current.originalStart + delta;
-      next.start = Math.max(0, Math.abs(snappedStart - rawStart) <= Math.abs(snappedEnd - rawStart) ? snappedStart : snappedEnd);
-      next.trackId = trackUnderPointer(event.clientX, event.clientY, track.type) ?? current.trackId;
+      limits = { minStart: 0 };
+      candidate = { start: current.originalStart + delta, duration: current.originalDuration };
     } else if (current.mode === "trim-end") {
-      const end = snap(current.originalStart + current.originalDuration + delta);
-      next.duration = Math.max(0.1, Math.min(end - current.originalStart, maxDuration(clip, project, current)));
+      limits = { minDuration: MIN_CLIP_SECONDS, maxDuration: maxDuration(clip, project, current) };
+      candidate = { start: current.originalStart, duration: current.originalDuration + delta };
     } else {
-      const latestStart = current.originalStart + current.originalDuration - 0.1;
-      const earliestStart = Math.max(0, current.originalStart - headroomBefore(clip));
-      next.start = Math.min(latestStart, Math.max(earliestStart, snap(current.originalStart + delta)));
-      next.duration = current.originalStart + current.originalDuration - next.start;
+      limits = {
+        minStart: Math.max(0, current.originalStart - headroomBefore(clip)),
+        maxStart: originalEnd - MIN_CLIP_SECONDS,
+      };
+      candidate = { start: current.originalStart + delta, duration: current.originalDuration - delta };
+    }
+    const snapped = snapClip({ mode: current.mode, ...candidate, targets, tolerance, limits });
+    const next: DragState = { ...current, start: snapped.start, duration: snapped.duration, snappedTo: snapped.snappedTo };
+    if (current.mode === "move") {
+      next.trackId = trackUnderPointer(event.clientX, event.clientY, track.type) ?? current.trackId;
     }
     dragRef.current = next;
     setDrag(next);
@@ -295,8 +357,7 @@ function dragOperations(clip: Clip, drag: DragState): unknown[] {
   const moved = Math.abs(drag.start - drag.originalStart) > 1e-3;
   const resized = Math.abs(drag.duration - drag.originalDuration) > 1e-3;
   const trackChanged = drag.trackId !== drag.originalTrackId;
-  const start = roundTime(drag.start);
-  const duration = roundTime(drag.duration);
+  const { start, duration } = drag;
   if (drag.mode === "move") {
     if (!moved && !trackChanged) return [];
     return [{ type: "move_clip", clipId: clip.id, timelineStart: start, trackId: drag.trackId }];
@@ -306,7 +367,7 @@ function dragOperations(clip: Clip, drag: DragState): unknown[] {
   // Trimming the start keeps the end in place.
   const trim =
     clip.kind === "video" || clip.kind === "audio"
-      ? { type: "trim_clip", clipId: clip.id, sourceStart: roundTime(clip.sourceStart + (drag.start - drag.originalStart)), sourceEnd: clip.sourceEnd }
+      ? { type: "trim_clip", clipId: clip.id, sourceStart: roundMicro(clip.sourceStart + (drag.start - drag.originalStart)), sourceEnd: clip.sourceEnd }
       : { type: "trim_clip", clipId: clip.id, duration };
   return [trim, { type: "move_clip", clipId: clip.id, timelineStart: start }];
 }
@@ -323,25 +384,10 @@ function maxDuration(clip: Clip, project: Project, drag: DragState): number {
   return media ? media.duration - clip.sourceStart : drag.originalDuration;
 }
 
-/** Snaps a time to the playhead or to clip edges when close enough. */
-function snapTime(time: number, project: Project, ignoreClipId: string, playhead: number, tolerance: number): number {
-  const targets = [0, playhead];
-  for (const track of project.tracks) {
-    for (const clip of track.clips) {
-      if (clip.id === ignoreClipId) continue;
-      targets.push(clip.timelineStart, clip.timelineStart + clipDuration(clip));
-    }
-  }
-  let best = time;
-  let bestDistance = tolerance;
-  for (const target of targets) {
-    const distance = Math.abs(target - time);
-    if (distance < bestDistance) {
-      best = target;
-      bestDistance = distance;
-    }
-  }
-  return best;
+/** Length of a bin item once on the timeline: the whole media, or the scene's default duration. */
+function binItemDuration(item: BinDragItem, project: Project, scenes: SceneMeta[]): number {
+  if (item.kind === "media") return project.media.find((m) => m.id === item.id)?.duration ?? 0;
+  return scenes.find((s) => s.id === item.id)?.defaultDuration ?? 0;
 }
 
 function trackUnderPointer(x: number, y: number, type: Track["type"]): string | undefined {
@@ -364,8 +410,9 @@ function clipLabel(clip: Clip, project: Project, scenes: SceneMeta[]): string {
   }
 }
 
-function roundTime(seconds: number): number {
-  return Math.round(seconds * 100) / 100;
+/** Rounds to 1 µs, which drops floating point noise. */
+function roundMicro(seconds: number): number {
+  return Math.round(seconds * 1e6) / 1e6;
 }
 
 export function formatTime(seconds: number): string {

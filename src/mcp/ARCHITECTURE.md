@@ -10,4 +10,5 @@
 ## Decisions
 
 - **Low-level `Server`, not `McpServer.registerTool`.** The tool schemas already exist as JSON schema made from zod 4. The low-level API takes them directly.
+- **Tool descriptions say scenes are overlays.** `save_scene`, `set_transform` and the server instructions tell the agent to keep scene backgrounds transparent unless the user asks for a full-screen card, and to place, shrink or fade clips with `set_transform`. Without this, agents wrote full-frame opaque scenes that hid the video.
 - **`add_media` is not a tool.** Media comes in through upload, with ffprobe on the server.
