@@ -325,3 +325,19 @@ describe("tracks", () => {
     expect(() => apply(project, [{ type: "remove_media", mediaId: "media_demo" }])).toThrow(/in use/);
   });
 });
+
+describe("rename_project", () => {
+  it("sets the project name, trimmed", () => {
+    const renamed = applyOperations(createEmptyProject("p1"), [{ type: "rename_project", name: "  Holiday cut  " }]);
+    expect(renamed.name).toBe("Holiday cut");
+  });
+
+  it("refuses an empty name", () => {
+    expect(() => applyOperations(createEmptyProject("p1"), [{ type: "rename_project", name: "   " }])).toThrow(OperationError);
+  });
+
+  it("loads a project file saved before projects had names", () => {
+    const { name: _name, ...legacy } = createEmptyProject("p1");
+    expect(ProjectSchema.parse(legacy).name).toBe("Untitled project");
+  });
+});

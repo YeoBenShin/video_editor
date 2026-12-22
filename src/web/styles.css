@@ -978,3 +978,68 @@ kbd {
 .shortcuts-scroll .empty {
   padding: 12px 16px;
 }
+
+/* Projects section */
+.bin li.project-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: default;
+  padding: 2px 4px 2px 2px;
+  border: 1px solid transparent;
+}
+
+.bin li.project-item.open {
+  border-color: var(--accent);
+}
+
+.project-open {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-item.open .project-open {
+  font-weight: 600;
+  cursor: default;
+}
+
+.project-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.bin li .item-actions {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  display: flex;
+  gap: 4px;
+}
+
+.bin li .item-actions button {
+  grid-row: auto;
+}
+
+.bin h3 {
+  font-size: 11px;
+  margin: 14px 0 0;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.toolbar .project-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}

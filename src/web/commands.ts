@@ -40,6 +40,7 @@ export type CommandId =
   | "view.showMedia"
   | "view.showScenes"
   | "view.showAssistant"
+  | "view.showProjects"
   | "view.keyboardShortcuts";
 
 export const COMMANDS: CommandDef[] = [
@@ -66,6 +67,7 @@ export const COMMANDS: CommandDef[] = [
   { id: "view.showMedia", title: "Show Media", category: "View", defaultBindings: ["Alt+1"] },
   { id: "view.showScenes", title: "Show Scenes", category: "View", defaultBindings: ["Alt+2"] },
   { id: "view.showAssistant", title: "Show AI Assistant", category: "View", defaultBindings: ["Alt+3"] },
+  { id: "view.showProjects", title: "Show Projects", category: "View", defaultBindings: ["Alt+4"] },
   { id: "view.keyboardShortcuts", title: "Keyboard shortcuts", category: "View", defaultBindings: ["Cmd+/"], allowInTextInput: true },
 ];
 

@@ -13,6 +13,7 @@ import {
   DEFAULT_TEXT_STYLE,
   IDENTITY_TRANSFORM,
   MediaAssetSchema,
+  ProjectNameSchema,
   NEUTRAL_COLOR,
   ProjectSchema,
   TextStyleSchema,
@@ -41,6 +42,7 @@ const optionalId = z.string().min(1).optional();
 export const OperationSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("add_media"), asset: MediaAssetSchema }),
   z.object({ type: z.literal("remove_media"), mediaId: z.string() }),
+  z.object({ type: z.literal("rename_project"), name: ProjectNameSchema }),
   z.object({
     type: z.literal("add_track"),
     trackType: TrackTypeSchema,
@@ -196,6 +198,9 @@ function applyOne(project: Project, op: Operation, options: ApplyOptions): void 
       project.media = project.media.filter((m) => m.id !== op.mediaId);
       return;
     }
+    case "rename_project":
+      project.name = op.name;
+      return;
     case "add_track": {
       const id = op.id ?? `${op.trackType}_${options.newId()}`;
       if (project.tracks.some((t) => t.id === id)) throw new OperationError(`Track "${id}" already exists.`);

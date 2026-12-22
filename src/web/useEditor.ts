@@ -1,16 +1,19 @@
 /**
- * Live connection to the editor server. Keeps the latest project, scenes,
- * jobs and chat messages, and reconnects if the connection drops.
+ * Live connection to the editor server. Keeps the latest open project, the
+ * project list, the media library, scenes, jobs and chat messages, and reconnects if the connection drops.
  */
 import { useEffect, useRef, useState } from "react";
-import type { Job, ProjectChangeInfo, SceneMeta, ServerMessage } from "../shared/messages";
+import type { Job, LibraryEntry, ProjectChangeInfo, ProjectList, SceneMeta, ServerMessage } from "../shared/messages";
 import type { Project } from "../shared/project";
 
 export type ChatMessage = Extract<ServerMessage, { type: "chat" | "chat_user" }>;
 
 export interface EditorState {
   connected: boolean;
+  /** The open project. */
   project: Project | null;
+  projects: ProjectList | null;
+  library: LibraryEntry[];
   lastChange: ProjectChangeInfo | null;
   /** Clip ids an agent changed in its last edit, to highlight them. */
   agentTouchedClipIds: Set<string>;
@@ -25,6 +28,8 @@ export function useEditor(): EditorState {
   const [state, setState] = useState<EditorState>({
     connected: false,
     project: null,
+    projects: null,
+    library: [],
     lastChange: null,
     agentTouchedClipIds: new Set(),
     scenes: [],
@@ -75,9 +80,14 @@ function reduce(state: EditorState, message: ServerMessage, previous: Project | 
         ...state,
         project: message.project,
         lastChange: message.change,
-        agentTouchedClipIds: byAgent && previous ? changedClipIds(previous, message.project) : new Set(),
+        agentTouchedClipIds:
+          byAgent && previous?.id === message.project.id ? changedClipIds(previous, message.project) : new Set(),
       };
     }
+    case "projects":
+      return { ...state, projects: message.list };
+    case "library":
+      return { ...state, library: message.media };
     case "scenes":
       return { ...state, scenes: message.scenes };
     case "job":

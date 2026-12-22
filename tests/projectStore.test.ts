@@ -78,6 +78,25 @@ describe("ProjectStore", () => {
     await expect(store.apply([addCaption("two", 5)], "agent", { baseVersion: 0 })).rejects.toThrow(/version 1/);
   });
 
+  it("referencedMediaIds covers the current state and the undo and redo history", async () => {
+    const { store } = await openStore();
+    const media = (id: string) => ({ id, fileName: id, file: `${id}.mp4`, duration: 5, width: 1, height: 1, hasVideo: true, hasAudio: false });
+    await store.apply([{ type: "add_media", asset: media("m1") }], "human");
+    await store.apply([{ type: "add_media", asset: media("m2") }], "human");
+    await store.apply([{ type: "remove_media", mediaId: "m1" }], "human");
+    expect([...store.referencedMediaIds()].sort()).toEqual(["m1", "m2"]);
+    await store.undo("human");
+    await store.undo("human");
+    expect(store.get().media.map((m) => m.id)).toEqual(["m1"]);
+    expect([...store.referencedMediaIds()].sort()).toEqual(["m1", "m2"]);
+  });
+
+  it("makes a new project with the given name", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "store-"));
+    const store = await ProjectStore.open(join(dir, "p.json"), "p9", "Trip to Japan");
+    expect(store.get()).toMatchObject({ id: "p9", name: "Trip to Japan" });
+  });
+
   it("keeps the state unchanged when an operation fails", async () => {
     const { store } = await openStore();
     await expect(store.apply([{ type: "delete_clip", clipId: "nope" }], "agent")).rejects.toThrow(/nope/);

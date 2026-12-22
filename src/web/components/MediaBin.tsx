@@ -1,9 +1,11 @@
 /**
- * The Media and Scenes sections of the side panel. Media: upload files, add
- * them to the timeline or drag them onto a track. Scenes: add Remotion scenes.
+ * The Media and Scenes sections of the side panel. Media: upload files into
+ * the shared library, add them to the timeline or drag them onto a track,
+ * remove them from the open project, and add library files other projects
+ * uploaded. Scenes: add Remotion scenes.
  */
 import { useRef, useState } from "react";
-import type { SceneMeta } from "../../shared/messages";
+import type { LibraryEntry, SceneMeta } from "../../shared/messages";
 import type { MediaAsset, Project } from "../../shared/project";
 import { api } from "../api";
 import type { EditFn } from "../App";
@@ -11,11 +13,12 @@ import { formatTime, MEDIA_DRAG_TYPE, SCENE_DRAG_TYPE, setBinDragItem } from "./
 
 interface MediaSectionProps {
   project: Project;
+  library: LibraryEntry[];
   edit: EditFn;
   onError: (error: unknown) => void;
 }
 
-export function MediaSection({ project, edit, onError }: MediaSectionProps) {
+export function MediaSection({ project, library, edit, onError }: MediaSectionProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
 
@@ -34,6 +37,10 @@ export function MediaSection({ project, edit, onError }: MediaSectionProps) {
 
   const addMedia = (media: MediaAsset) =>
     edit([{ type: media.hasVideo ? "add_video_clip" : "add_audio_clip", mediaId: media.id }]);
+
+  const projectCount = new Map(library.map((entry) => [entry.id, entry.projectCount]));
+  const inProject = new Set(project.media.map((media) => media.id));
+  const otherFiles = library.filter((entry) => !inProject.has(entry.id));
 
   return (
     <div
@@ -69,7 +76,7 @@ export function MediaSection({ project, edit, onError }: MediaSectionProps) {
       <div className="panel-body">
         {uploading > 0 && <p className="muted">Uploading {uploading} file(s)…</p>}
         {project.media.length === 0 && <p className="muted">Drop video or audio files here.</p>}
-        <ul>
+        <ul data-testid="project-media">
           {project.media.map((media) => (
             <li
               key={media.id}
@@ -83,15 +90,47 @@ export function MediaSection({ project, edit, onError }: MediaSectionProps) {
             >
               <span className="item-name">{media.fileName}</span>
               <span className="muted">
-                {formatTime(media.duration)}
-                {media.hasVideo ? ` · ${media.width}×${media.height}` : " · audio"}
+                {describeMedia(media)}
+                {(projectCount.get(media.id) ?? 0) > 1 && ` · in ${projectCount.get(media.id)} projects`}
               </span>
-              <button aria-label={`Add ${media.fileName}`} onClick={() => addMedia(media)}>
-                +
-              </button>
+              <span className="item-actions">
+                <button aria-label={`Add ${media.fileName}`} title="Add to the timeline" onClick={() => addMedia(media)}>
+                  +
+                </button>
+                <button
+                  aria-label={`Remove ${media.fileName} from project`}
+                  title="Remove from this project. The file is deleted when no project uses it."
+                  onClick={() => edit([{ type: "remove_media", mediaId: media.id }])}
+                >
+                  ×
+                </button>
+              </span>
             </li>
           ))}
         </ul>
+        {otherFiles.length > 0 && (
+          <>
+            <h3>Library</h3>
+            <p className="muted">Files in other projects. Add one to use it here without a copy.</p>
+            <ul data-testid="library-media">
+              {otherFiles.map((entry) => (
+                <li key={entry.id} className="library-item">
+                  <span className="item-name">{entry.fileName}</span>
+                  <span className="muted">
+                    {describeMedia(entry)} · in {entry.projectCount} project{entry.projectCount === 1 ? "" : "s"}
+                  </span>
+                  <button
+                    aria-label={`Add ${entry.fileName} to project`}
+                    title="Add to this project"
+                    onClick={() => edit([{ type: "add_media", mediaId: entry.id }])}
+                  >
+                    Add
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
     </div>
   );
@@ -137,6 +176,10 @@ export function ScenesSection({ scenes, currentTime, edit }: ScenesSectionProps)
       </div>
     </div>
   );
+}
+
+function describeMedia(media: MediaAsset): string {
+  return `${formatTime(media.duration)}${media.hasVideo ? ` · ${media.width}×${media.height}` : " · audio"}`;
 }
 
 function roundTime(seconds: number): number {

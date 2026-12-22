@@ -1,11 +1,12 @@
-/** The icon rail at the far left: picks the side panel section; opens keyboard shortcuts. */
+/** The icon rail at the far left: picks the side panel section (Projects, Media, Scenes, AI Assistant); opens keyboard shortcuts. */
 import type { ReactNode } from "react";
 import type { Bindings } from "../keybindings";
 import type { SectionId } from "../layout";
 import { withShortcut } from "../useKeybindings";
-import { AssistantIcon, KeyboardIcon, MediaIcon, ScenesIcon } from "./icons";
+import { AssistantIcon, KeyboardIcon, MediaIcon, ProjectsIcon, ScenesIcon } from "./icons";
 
 export const SECTION_INFO: Record<SectionId, { title: string; commandId: string; icon: () => ReactNode }> = {
+  projects: { title: "Projects", commandId: "view.showProjects", icon: ProjectsIcon },
   media: { title: "Media", commandId: "view.showMedia", icon: MediaIcon },
   scenes: { title: "Scenes", commandId: "view.showScenes", icon: ScenesIcon },
   assistant: { title: "AI Assistant", commandId: "view.showAssistant", icon: AssistantIcon },

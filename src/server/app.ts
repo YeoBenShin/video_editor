@@ -14,10 +14,12 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { wordsToCaptions, DEFAULT_GROUPING } from "../shared/captions";
 import type { Job, ServerMessage } from "../shared/messages";
 import { OperationError } from "../shared/operations";
-import { findClip, type MediaAsset } from "../shared/project";
+import { findClip, type MediaAsset, type Project } from "../shared/project";
 import type { AgentProvider } from "./agents/types";
 import { ChatBusyError, ChatService } from "./chatService";
-import { ProjectStore, VersionConflictError } from "./projectStore";
+import { MediaLibrary } from "./mediaLibrary";
+import { ProjectManager } from "./projectManager";
+import { VersionConflictError, type ProjectStore } from "./projectStore";
 import { SceneLibrary } from "./sceneLibrary";
 import type { MediaProbe, Transcriber, VideoRenderer } from "./services";
 import { TranscriptCache } from "./transcriptCache";
@@ -38,11 +40,11 @@ export interface EditorServerConfig {
 
 export interface EditorServer {
   url: string;
-  store: ProjectStore;
+  projects: ProjectManager;
+  /** The open project. */
+  readonly store: ProjectStore;
   close(): Promise<void>;
 }
-
-const PROJECT_ID = "default";
 
 export async function createEditorServer(config: EditorServerConfig): Promise<EditorServer> {
   const mediaDir = join(config.dataDir, "media");
@@ -50,10 +52,24 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
   const framesDir = join(config.dataDir, "frames");
   await Promise.all([mediaDir, exportsDir, framesDir].map((dir) => mkdir(dir, { recursive: true })));
 
-  const store = await ProjectStore.open(join(config.dataDir, "project.json"), PROJECT_ID);
+  const transcripts = new TranscriptCache(join(config.dataDir, "transcripts"), config.transcriber);
+  const library = await MediaLibrary.open({
+    libraryFile: join(config.dataDir, "library.json"),
+    mediaDir,
+    onDeleted: (asset) => transcripts.remove(asset.id),
+  });
+  const projects = await ProjectManager.open(
+    {
+      projectsDir: join(config.dataDir, "projects"),
+      workspaceFile: join(config.dataDir, "workspace.json"),
+      legacyProjectFile: join(config.dataDir, "project.json"),
+    },
+    library,
+  );
+  /** The open project's store. Read it per request: the open project can change. */
+  const active = () => projects.active();
   const scenes = new SceneLibrary(config.scenesDir);
   await scenes.init();
-  const transcripts = new TranscriptCache(join(config.dataDir, "transcripts"), config.transcriber);
 
   const app = express();
   const httpServer = createServer(app);
@@ -65,9 +81,17 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
   const chat = new ChatService(config.agents, broadcast);
   const updateJob = (job: Job) => broadcast({ type: "job", job: { ...job } });
 
-  store.subscribe(({ project, actor, summary }) =>
-    broadcast({ type: "project", project, change: { actor, version: project.version, summary } }),
-  );
+  projects.subscribe((event) => {
+    if (event.type === "change") {
+      const { project, actor, summary } = event.change;
+      broadcast({ type: "project", project, change: { actor, version: project.version, summary } });
+    } else if (event.type === "switch") {
+      broadcast({ type: "project", project: event.project, change: null });
+    } else {
+      broadcast({ type: "projects", list: event.list });
+    }
+  });
+  library.subscribe((media) => broadcast({ type: "library", media }));
 
   app.use(express.json({ limit: "5mb" }));
   app.use("/media", express.static(mediaDir));
@@ -75,21 +99,47 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
 
   // Project state
   app.get("/api/project", (_req, res) => {
-    res.json(store.get());
+    res.json(active().get());
   });
   app.post("/api/project/operations", async (req, res) => {
     const { operations, baseVersion } = req.body ?? {};
     if (!Array.isArray(operations)) throw new OperationError('Body needs "operations": an array of operations.');
-    res.json(await store.apply(await resolveSceneClips(operations, scenes), actorOf(req), { baseVersion }));
+    const resolved = resolveLibraryMedia(await resolveSceneClips(operations, scenes), library);
+    res.json(await active().apply(resolved, actorOf(req), { baseVersion }));
   });
   app.post("/api/project/undo", async (req, res) => {
-    res.json(await store.undo(actorOf(req)));
+    res.json(await active().undo(actorOf(req)));
   });
   app.post("/api/project/redo", async (req, res) => {
-    res.json(await store.redo(actorOf(req)));
+    res.json(await active().redo(actorOf(req)));
   });
 
-  // Media
+  // Projects
+  app.get("/api/projects", (_req, res) => {
+    res.json(projects.list());
+  });
+  app.post("/api/projects", async (req, res) => {
+    const name = req.body?.name;
+    if (name !== undefined && typeof name !== "string") throw new OperationError("name must be a string.");
+    const store = await projects.create(name?.trim() || undefined);
+    res.json(summaryOf(store.get()));
+  });
+  app.post("/api/projects/:id/open", async (req, res) => {
+    await projects.openProject(req.params.id);
+    res.json(summaryOf(active().get()));
+  });
+  app.patch("/api/projects/:id", async (req, res) => {
+    res.json(summaryOf(await projects.rename(req.params.id, req.body?.name, actorOf(req))));
+  });
+  app.delete("/api/projects/:id", async (req, res) => {
+    await projects.delete(req.params.id);
+    res.json(projects.list());
+  });
+
+  // Media library
+  app.get("/api/media", (_req, res) => {
+    res.json(library.list());
+  });
   const upload = multer({
     storage: multer.diskStorage({
       destination: mediaDir,
@@ -111,13 +161,20 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
       file: req.file.filename,
       ...probed,
     };
-    await store.apply([{ type: "add_media", asset }], actorOf(req));
+    await library.add(asset);
+    try {
+      await active().apply([{ type: "add_media", asset }], actorOf(req));
+    } catch (error) {
+      await library.deleteIfUnused(asset.id);
+      throw error;
+    }
     res.json(asset);
   });
 
   // Captions from speech
   app.post("/api/captions/auto", async (req, res) => {
     const { clipId, maxWords, trackId } = req.body ?? {};
+    const store = active();
     const found = findClip(store.get(), String(clipId));
     if (!found || (found.clip.kind !== "video" && found.clip.kind !== "audio")) {
       throw new OperationError(`No video or audio clip "${clipId}" to caption.`);
@@ -163,8 +220,14 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
     res.json(meta);
   });
   app.delete("/api/scenes/:id", async (req, res) => {
-    const inUse = store.get().tracks.some((t) => t.clips.some((c) => c.kind === "scene" && c.sceneId === req.params.id));
-    if (inUse) throw new OperationError(`Scene "${req.params.id}" is used by clips on the timeline. Delete them first.`);
+    const usedBy = projects
+      .all()
+      .map((store) => store.get())
+      .filter((project) => project.tracks.some((t) => t.clips.some((c) => c.kind === "scene" && c.sceneId === req.params.id)));
+    if (usedBy.length > 0) {
+      const names = usedBy.map((project) => `"${project.name}"`).join(", ");
+      throw new OperationError(`Scene "${req.params.id}" is used by clips in project ${names}. Delete them first.`);
+    }
     await scenes.remove(req.params.id);
     broadcast({ type: "scenes", scenes: await scenes.list() });
     res.json({ ok: true });
@@ -176,7 +239,7 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
     const job: Job = { id: randomUUID(), kind: "export", status: "running", progress: 0 };
     updateJob(job);
     config.renderer
-      .renderVideo(store.get(), join(exportsDir, fileName), (progress) => updateJob({ ...job, progress }))
+      .renderVideo(active().get(), join(exportsDir, fileName), (progress) => updateJob({ ...job, progress }))
       .then(() => updateJob({ ...job, status: "done", progress: 1, url: `/exports/${fileName}` }))
       .catch((error: Error) => updateJob({ ...job, status: "error", message: error.message }));
     res.status(202).json(job);
@@ -185,7 +248,7 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
     const time = Number(req.query.time ?? 0);
     if (!Number.isFinite(time) || time < 0) throw new OperationError("time must be a number of seconds, 0 or more.");
     const output = join(framesDir, `${randomUUID()}.png`);
-    await config.renderer.renderStill(store.get(), time, output);
+    await config.renderer.renderStill(active().get(), time, output);
     res.type("image/png").sendFile(output, () => void rm(output, { force: true }));
   });
 
@@ -225,7 +288,9 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
       sockets.add(ws);
       ws.on("close", () => sockets.delete(ws));
       const send = (message: ServerMessage) => ws.send(JSON.stringify(message));
-      send({ type: "project", project: store.get(), change: null });
+      send({ type: "project", project: active().get(), change: null });
+      send({ type: "projects", list: projects.list() });
+      send({ type: "library", media: library.list() });
       void scenes.list().then((list) => send({ type: "scenes", scenes: list }));
     });
   });
@@ -236,7 +301,10 @@ export async function createEditorServer(config: EditorServerConfig): Promise<Ed
 
   return {
     url,
-    store,
+    projects,
+    get store() {
+      return projects.active();
+    },
     close: async () => {
       chat.cancel();
       for (const socket of sockets) socket.terminate();
@@ -266,6 +334,28 @@ async function resolveSceneClips(operations: unknown[], scenes: SceneLibrary): P
     const props = typeof op.props === "object" && op.props !== null ? op.props : {};
     return { ...op, duration: op.duration ?? scene.defaultDuration, props: { ...scene.defaultProps, ...props } };
   });
+}
+
+/**
+ * Fills each add_media operation with the library's copy of the file, named by
+ * "mediaId" (or "asset.id"). Refuses media the library does not have.
+ */
+function resolveLibraryMedia(operations: unknown[], library: MediaLibrary): unknown[] {
+  return operations.map((op) => {
+    const candidate = op as { type?: unknown; mediaId?: unknown; asset?: { id?: unknown } };
+    if (candidate?.type !== "add_media") return op;
+    const mediaId = String(candidate.mediaId ?? candidate.asset?.id);
+    const asset = library.get(mediaId);
+    if (!asset) {
+      const ids = library.list().map((entry) => `${entry.id} (${entry.fileName})`).join(", ") || "none";
+      throw new OperationError(`No media "${mediaId}" in the media library. Library: ${ids}. Upload the file first.`);
+    }
+    return { type: "add_media", asset };
+  });
+}
+
+function summaryOf(project: Project): { id: string; name: string } {
+  return { id: project.id, name: project.name };
 }
 
 /** True for errors that carry a 4xx status, e.g. a request body that is not valid JSON. */

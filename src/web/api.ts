@@ -1,5 +1,5 @@
 /** HTTP calls from the web UI to the editor server. Edits are made as the "human" actor. */
-import type { Job } from "../shared/messages";
+import type { Job, ProjectList, ProjectSummary } from "../shared/messages";
 import type { MediaAsset, Project } from "../shared/project";
 
 export class ApiError extends Error {}
@@ -19,6 +19,11 @@ export const api = {
   applyOperations: (operations: unknown[]) => request<Project>("POST", "/api/project/operations", { operations }),
   undo: () => request<Project>("POST", "/api/project/undo", {}),
   redo: () => request<Project>("POST", "/api/project/redo", {}),
+  createProject: (name?: string) => request<ProjectSummary>("POST", "/api/projects", { name }),
+  openProject: (id: string) => request<ProjectSummary>("POST", `/api/projects/${encodeURIComponent(id)}/open`, {}),
+  renameProject: (id: string, name: string) =>
+    request<ProjectSummary>("PATCH", `/api/projects/${encodeURIComponent(id)}`, { name }),
+  deleteProject: (id: string) => request<ProjectList>("DELETE", `/api/projects/${encodeURIComponent(id)}`),
   autoCaptions: (clipId: string) => request<Project>("POST", "/api/captions/auto", { clipId }),
   startExport: () => request<Job>("POST", "/api/export", {}),
   listAgents: () => request<{ providers: { id: string; displayName: string }[]; busy: boolean }>("GET", "/api/agents"),

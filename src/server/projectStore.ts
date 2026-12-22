@@ -54,13 +54,13 @@ export class ProjectStore {
   }
 
   /** Loads the project file, or makes an empty project if there is none. */
-  static async open(filePath: string, projectId: string): Promise<ProjectStore> {
+  static async open(filePath: string, projectId: string, name?: string): Promise<ProjectStore> {
     let initial: Project;
     try {
       initial = ProjectSchema.parse(JSON.parse(await readFile(filePath, "utf8")));
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-      initial = createEmptyProject(projectId);
+      initial = createEmptyProject(projectId, name);
     }
     const store = new ProjectStore(filePath, initial);
     await store.persist();
@@ -69,6 +69,20 @@ export class ProjectStore {
 
   get(): Project {
     return this.project;
+  }
+
+  /** Media ids the project holds now or in its undo / redo history. */
+  referencedMediaIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const state of [this.project, ...this.undoStack, ...this.redoStack]) {
+      for (const media of state.media) ids.add(media.id);
+    }
+    return ids;
+  }
+
+  /** Resolves when every change so far is on disk. */
+  whenSaved(): Promise<void> {
+    return this.writeQueue;
   }
 
   subscribe(listener: ChangeListener): () => void {

@@ -1,5 +1,5 @@
 /** Saves the words of each transcribed media file, so a file is transcribed only once. */
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { TimedWord } from "../shared/captions";
 import type { Transcriber } from "./services";
@@ -24,5 +24,10 @@ export class TranscriptCache {
       await writeFile(cacheFile, JSON.stringify(words));
       return words;
     }
+  }
+
+  /** Deletes the saved words of a media file, if any. */
+  async remove(mediaId: string): Promise<void> {
+    await rm(join(this.dir, `${mediaId}.json`), { force: true });
   }
 }

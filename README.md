@@ -30,7 +30,7 @@ On first use some parts download what they need:
 | Variable | Default | Use |
 | --- | --- | --- |
 | `PORT` / `HOST` | `5280` / `127.0.0.1` | Server address |
-| `DATA_DIR` | `./data` | Project file, uploaded media, exports, transcripts |
+| `DATA_DIR` | `./data` | Projects, media library, exports, transcripts |
 | `WHISPER_MODEL` | `base.en` | Whisper model, e.g. `small.en`, `medium` |
 | `WHISPER_CPP_VERSION` | `1.5.5` | whisper.cpp release to build |
 | `CLAUDE_COMMAND` | `claude` | Claude Code executable for the in-app chat |
@@ -71,14 +71,31 @@ Defaults below. `Cmd` is `Ctrl` outside macOS. Change them in **Keyboard Shortcu
 | Cmd+B | Show / hide the side panel |
 | Cmd+Alt+B | Show / hide the inspector |
 | Cmd+J | Show / hide the timeline |
-| Alt+1 / Alt+2 / Alt+3 | Side panel: Media / Scenes / AI Assistant |
+| Alt+1 / Alt+2 / Alt+3 / Alt+4 | Side panel: Media / Scenes / AI Assistant / Projects |
 | Cmd+/ | Keyboard shortcuts |
 
 Keys without `Cmd` do nothing while you type in a text field. Undo and redo in a text field undo the text.
 
 ## Layout
 
-The left rail picks the side panel section: Media, Scenes, AI Assistant. Click the active icon to close the side panel. The toolbar buttons at the top right show and hide the side panel, timeline and inspector. Drag the lines between panels to resize them. The layout is kept in the browser.
+The left rail picks the side panel section: Projects, Media, Scenes, AI Assistant. Click the active icon to close the side panel. The toolbar buttons at the top right show and hide the side panel, timeline and inspector. Drag the lines between panels to resize them. The layout is kept in the browser.
+
+## Projects and media
+
+- **Projects** (folder icon, top of the left rail): click a project to open it, **New project**, rename (pencil or double-click), delete (bin). One project is open at a time, for every browser and the agent.
+- **Media library**: an upload goes into one shared library and into the open project. In **Media**, the **Library** list shows files of other projects; **Add** uses the same file, with no copy. Each file shows how many projects use it. **×** removes a file from the project. When no project uses a file, the server deletes it.
+
+Data folder:
+
+| Path | Holds |
+| --- | --- |
+| `data/projects/<id>.json` | One file per project |
+| `data/workspace.json` | The open project |
+| `data/library.json`, `data/media/` | The media library and its files |
+| `data/transcripts/` | Whisper words per media file |
+| `data/exports/` | Exported MP4 files |
+
+An old `data/project.json` moves to `data/projects/` on start.
 
 ## Editing
 
@@ -88,10 +105,10 @@ The left rail picks the side panel section: Media, Scenes, AI Assistant. Click t
 ## Moving parts
 
 - `src/shared`: project schema and edit operations. Both you and the agent change the project only through these.
-- `src/server`: HTTP + WebSocket server. Holds the versioned project, saves it, pushes each change to the browser, runs Whisper, Remotion renders and the in-app agent.
+- `src/server`: HTTP + WebSocket server. Holds the projects and the media library, saves them, pushes each change to the browser, runs Whisper, Remotion renders and the in-app agent.
 - `src/mcp`: MCP server. Gives an agent the editing tools.
 - `src/remotion`: the Remotion composition that draws the project. The preview and the export both use it.
-- `src/web`: the browser editor (activity rail, side panel with media, scenes and chat; preview; inspector; timeline; keyboard shortcuts).
+- `src/web`: the browser editor (activity rail, side panel with projects, media, scenes and chat; preview; inspector; timeline; keyboard shortcuts).
 - `scenes`: Remotion scene files, written by you or the agent.
 
 ## Test
